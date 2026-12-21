@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -15,21 +15,22 @@
     <aside>
       <div class="sidehead">
         <div id="modes" class="segmented"></div>
-        <label class="search"><span id="magnifier"></span><input type="search" id="search" placeholder="搜索接口、函数、文件" autocomplete="off" spellcheck="false"><kbd>⌘F</kbd></label>
+        <label class="search"><span id="magnifier"></span><input type="search" id="search" placeholder="Search routes, code, files" autocomplete="off" spellcheck="false"><kbd>⌘F</kbd></label>
       </div>
       <div id="items"></div>
       <button id="plugins" data-act="plugins"></button>
     </aside>
     <section id="canvas">
       <div id="graphhead"></div>
+      <div id="scopebar" hidden></div>
       <div id="viewport">
         <div id="scene"></div>
         <div id="empty" hidden></div>
         <div id="zoom"></div>
-        <div id="legend"><i></i> 有改动 <i></i> 未改动</div>
+        <div id="legend"><i></i> Changed <i></i> Unchanged</div>
       </div>
     </section>
-    <div id="split" role="separator" title="拖动调整宽度"></div>
+    <div id="split" role="separator" title="Drag to resize"></div>
     <section id="detail"></section>
   </div>
   <footer id="status"></footer>
@@ -38,9 +39,14 @@
 <div id="toast" role="status" hidden></div>
 <div id="busy" hidden><span class="spinner"></span><b id="progress"></b></div>
 <script src="example.js"></script>
+<script src="i18n.js"></script>
 <script src="ui.js"></script>
 <script src="graph.js"></script>
 <script src="detail.js"></script>
+<script src="variables.js"></script>
+<script src="changes.js"></script>
+<script src="inspector.js"></script>
+<script src="watch.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

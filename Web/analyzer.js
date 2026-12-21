@@ -45,7 +45,7 @@
     const opening = new Map([[')', '('], [']', '['], ['}', '{']]);
     let line = 1, index = 0;
     while (index < source.length) {
-      if (tokens.length >= 80000) return null;
+      if (tokens.length >= 320000) return null;
       pattern.lastIndex = index;
       const raw = pattern.exec(source)[0];
       let end = pattern.lastIndex, literal, skip = /^\s/.test(raw);
@@ -253,6 +253,7 @@
     const at = i => tokens[i]?.v;
     if (lang === 'js') bindImports(project, file, tokens);
     const classes = [], scopes = [];
+    const definitions = options.inspect && new Map();
     const routeInfo = options.routeInfo?.(tokens);
     let decorator;
     for (let i = 0; i < tokens.length; i++) {
@@ -269,11 +270,7 @@
         continue;
       }
       // Resolve typed properties and straightforward constructor assignments.
-      if (lang === 'php' && at(i + 1)?.startsWith('$') && /^[A-Z]/.test(value)) {
-        unique(file.types, at(i + 1).slice(1), value);
-      } else if (lang === 'php' && at(i + 1) === 'as' && tokens[i + 2]?.id) {
-        unique(file.types, at(i + 2), value);
-      } else if (lang === 'js' && at(i + 1) === ':' && /^[A-Z]/.test(at(i + 2))) {
+      if (lang === 'js' && at(i + 1) === ':' && /^[A-Z]/.test(at(i + 2))) {
         unique(file.types, value, at(i + 2));
       } else if (at(i + 1) === '=' && at(i + 2) === 'new' && tokens[i + 3]?.id) {
         unique(file.types, value.replace(/^\$/, ''), at(i + 3));
@@ -291,7 +288,7 @@
         node.route = route.label;
         file.symbols.push(node);
         scopes.push({ node, end: route.end });
-        if (route.handler) file.refs.push({ ...route.handler, from: node, line: t.line, kind: 'route' });
+        if (route.handler) file.refs.push({ ...route.handler, from: node, line: t.line, kind: 'route', index: i });
         continue;
       }
       const def = definition(tokens, i, lang);
@@ -302,6 +299,7 @@
           owner || def.named === false ? 'method' : 'function';
         const node = makeNode(file, value, kind, tokens[start].line, tokens[def.end].line, i);
         if (owner) node.owner = owner;
+        definitions?.set(i, node);
         if (decorated) node.route = decorator.label;
         decorator = undefined;
         file.symbols.push(node);
@@ -317,9 +315,10 @@
             else if (at(open - 2) === 'new') receiver = at(open - 1);
           }
         }
-        file.refs.push({ from: parent, name: value, receiver, line: t.line, kind: 'call' });
+        file.refs.push({ from: parent, name: value, receiver, line: t.line, kind: 'call', index: i });
       }
     }
+    options.inspect?.(tokens, file, definitions);
   }
 
   // Plugin authors can either reuse script() or supply their own parser.
@@ -354,6 +353,7 @@
       file.symbols.length = file.refs.length = 0;
       file.dependencies.clear();
       file.defaultExport = undefined;
+      file.parseFailed = true;
     } finally {
       contexts.delete(context);
     }
@@ -454,8 +454,8 @@
     return project.functions.get(globalKey);
   }
 
-  function connect(project) {
-    const forward = new Map(), reverse = new Map();
+  function connect(project, warnings) {
+    const forward = new Map(), reverse = new Map(), grouped = new Map();
     function link(from, to, kind, line) {
       if (!to || from === to) return;
       if (!forward.has(from)) forward.set(from, new Map());
@@ -465,6 +465,10 @@
       reverse.get(to).push(from);
     }
     for (const file of project.paths.values()) {
+      if (file.plugin?.connect && !file.parseFailed) {
+        if (!grouped.has(file.plugin)) grouped.set(file.plugin, []);
+        grouped.get(file.plugin).push(file);
+      }
       const linked = new Set();
       for (const ref of file.refs) {
         const to = resolve(project, file, ref);
@@ -478,11 +482,19 @@
         if (target.root.changed && !linked.has(target.path)) link(file.root, target.root, 'import', line);
       }
     }
+    // Language plugins may add edges that require a project-wide symbol index.
+    for (const [plugin, files] of grouped) {
+      try {
+        plugin.connect(files, link, lex);
+      } catch {
+        warnings.add(plugin.name + ' 插件未能解析全部跨文件引用，部分链路可能缺失。');
+      }
+    }
     return { forward, reverse };
   }
 
   function trace(project, warnings) {
-    const { forward, reverse } = connect(project);
+    const { forward, reverse } = connect(project, warnings);
     const routes = new Set(), keep = new Set(), endpoints = [];
     for (const file of project.paths.values()) {
       if (file.root.changed) keep.add(file.root);
@@ -548,6 +560,7 @@
       const file = project.paths.get(input.path);
       if (!file) continue;
       const source = input.content || '';
+      if (file.plugin?.connect) file.source = source;
       const lines = 1 + (source.match(/\n/g) || []).length;
       file.root = makeNode(file, baseName(file.path), 'file', 1, lines, 'file');
       if (file.plugin && source) parse(project, file, source, warnings);

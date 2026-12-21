@@ -5,6 +5,9 @@ const h = escapeText;
 const leaf = path => path.split('/').pop();
 const dir = path => path.slice(0, path.lastIndexOf('/') + 1);
 const icons = {
+  globe:'M22 12A10 10 0 1 1 2 12a10 10 0 1 1 20 0M2 12h20M12 2c6 5 6 15 0 20M12 2c-6 5-6 15 0 20',
+  expand:'M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6M4 4l6 6m4 4 6 6',
+  shrink:'M9 3v6H3m12-6v6h6m-6 12v-6h6M3 15h6v6M4 4l5 5m6 6 5 5',
   folder: 'M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v1M3 9h18l-2 10a2 2 0 0 1-2 1H5a2 2 0 0 1-2-2V9Z',
   branch:'M6 4v11M6 17c0-8 12-3 12-10 M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6',
   help:'M22 12A10 10 0 1 1 2 12a10 10 0 1 1 20 0M9 9a3 3 0 1 1 4 2.8c-1 .4-1 1.4-1 2.2M12 17v.2',
@@ -41,7 +44,7 @@ function routeLabel(n) {
   return split < 1 ? h(route) : `<span class="verb ${route.startsWith('GET ') ? 'get' : ''}">${h(route.slice(0,split))}</span><span class="clip">${h(route.slice(split+1))}</span>`;
 }
 function dialog(title, body) {
-  $('#modal').innerHTML = `<div class="modalhead"><h2>${h(title)}</h2>${actionButton('close','close','关闭')}</div><div class="modalbody">${body}</div>`;
+  $('#modal').innerHTML = `<div class="modalhead"><h2>${h(title)}</h2>${actionButton('close','close',tr('关闭'))}</div><div class="modalbody">${body}</div>`;
   $('#modal').showModal();
 }
 let toastTimer;

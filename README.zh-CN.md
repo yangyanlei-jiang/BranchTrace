@@ -2,15 +2,26 @@
 
 [English](README.md) · **简体中文**
 
+**[下载 macOS 安装包（DMG）](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-macOS.dmg)** · [ZIP 压缩包](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-macOS.zip) · [SHA-256 校验值](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/SHA256SUMS) · [全部版本](https://github.com/yangyanlei-jiang/BranchTrace/releases)
+
 **从接口出发，沿着调用链查看当前 Git 分支的改动。** BranchTrace 是一款在 Mac 上本地运行的代码审查工具。
 
 例如，下单接口本身没改，折扣计算和库存预留却都变了。打开内置示例，选择 `POST /api/orders`，就能沿着 `OrderController.store()` 找到 `OrderService.create()`，再分别查看 `discount()` 和 `reserve()` 的差异。图中会保留串联这些改动的未修改方法。
 
 ![BranchTrace 示例](docs/preview.png)
 
-## 在 Mac 上运行
+## 在 Mac 上安装
 
-需要 macOS 13 或更高版本，以及提供 Git 和 Swift 编译器的 Xcode 或 Xcode 命令行工具。首次安装命令行工具可运行 `xcode-select --install`。安装完成后执行以下命令。
+支持 **macOS 13 及以上版本**，一个安装包兼容 **Apple Silicon 和 Intel**。分析本地仓库需要系统 Git。如果 `/usr/bin/git --version` 执行失败，请运行 `xcode-select --install` 并按提示完成安装。
+
+1. 打开 [DMG 安装包](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-macOS.dmg)，把 **BranchTrace** 拖到「应用程序」，然后推出磁盘映像。也可以下载 [ZIP 压缩包](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-macOS.zip)，解压后把 **BranchTrace.app** 移入「应用程序」。
+2. 从「应用程序」打开 BranchTrace，点击 **Try example** 体验示例，或将本地 Git 项目拖入窗口。界面默认英文，点击地球图标可切换为简体中文，应用会记住选择。
+
+**首次打开**时，macOS 可能提示无法验证开发者。安装包采用临时签名，未经 Apple 公证。可运行 `shasum -a 256 ~/Downloads/BranchTrace-macOS.dmg`，与[对应版本](https://github.com/yangyanlei-jiang/BranchTrace/releases)的 `SHA256SUMS` 核对。仅在确认来源可信后，按 [Apple 官方指引](https://support.apple.com/zh-cn/102445) 前往「系统设置 → 隐私与安全性」选择「仍要打开」。
+
+### 从源码构建
+
+先安装 Xcode 或 Xcode 命令行工具，然后执行
 
 ```sh
 git clone https://github.com/yangyanlei-jiang/BranchTrace.git
@@ -19,11 +30,11 @@ cd BranchTrace
 open build/BranchTrace.app
 ```
 
-构建脚本生成同时支持 Apple Silicon 和 Intel 的通用应用，使用本地 ad hoc 签名，未经 Apple 公证。首版仅支持 macOS，应用界面为简体中文。
+构建后运行 `./package.sh`，脚本会验证两个安装包中的应用，并在 `build/` 生成 DMG、ZIP 和 `SHA256SUMS`。推送与 [Info.plist](Resources/Info.plist) 中版本号一致的标签（如 `v0.1.1`）会触发[自动发布流程](.github/workflows/release.yml)。
 
 ## 查看一条链路
 
-1. 在起始页点「体验示例」，或用 `⌘O` **关联本地 Git 仓库**。请选择可信的仓库目录或其子目录。
+1. 在起始页点「体验示例」，或用 `⌘O` **关联本地 Git 仓库**。可直接拖入可信的项目目录或其中的文件。应用自动定位 Git 根目录，并选中有改动的目标文件。
 2. 点顶部当前分支旁的名称，**选择比较基准**。可以选本地分支或已有的远端跟踪分支。BranchTrace 从两个分支的共同祖先开始比较，当前检出的分支保持不变。
 3. 默认勾选「**包含工作区**」，展示已提交、已暂存、未暂存和未跟踪文件合并后的最终变化。取消勾选后，只看截至 `HEAD` 的提交内容。
 4. 在左侧**选择入口**，或用 `⌘F` 搜索接口、函数和文件。拖动画布空白处平移，用缩放按钮调整视野。
@@ -37,6 +48,12 @@ open build/BranchTrace.app
 
 应用优先识别 `origin` 的默认分支和常用主分支名。当前已在主分支上或无法识别主分支时，默认选 `HEAD~1`。没有父提交时选 `HEAD`，没有任何提交时从空目录开始比较。
 
+## 追踪方法和变量
+
+- 选择文件后，用图上方的菜单切换入口和方法。橙色虚线表示可能的版本分派，无法据此确定实际请求使用的版本。
+- 点击节点查看新增、修改的方法，再选方法查看变量和直接调用方。蓝色边框标出调用方。点击画布右上角的全屏按钮进入全屏，按 Esc 退出。
+- 选择变量加入追踪列表，查看赋值、参数传递、改名和使用位置。点击色块可独立修改颜色，点击记录跳转到对应代码行。切换仓库后清空追踪。变量标记为修改也可能表示使用位置有变化，静态分析无法确定运行时的值。
+
 ## 语言插件
 
 内置 PHP / Laravel、JavaScript、TypeScript 和 Vue 插件。Vue 插件分析 `<script>` 与 `<script setup>`。点「语言插件」可查看已加载的插件。没有匹配插件的文本文件仍可按文件查看差异。
@@ -48,7 +65,7 @@ open build/BranchTrace.app
 - 分析在本机完成，无需登录 GitHub。应用只读访问仓库，不拉取远端、不上传源码、不修改工作区或暂存区。起始页最多记录六个最近打开的仓库路径，可点「清空记录」移除。
 - 只加载随应用构建的插件。分析时禁用 Git 外部差异工具、文本转换和自定义清理过滤器。使用 Git LFS 或自定义过滤器时，结果可能与终端中的 Git 差异有出入。
 - 连线由静态分析推断。动态调用、依赖注入、同名方法和复杂路径别名可能导致遗漏或误判。多个方法也可能共用同一段 Git 补丁。找不到入口的改动可在「独立改动」或「文件」中查看。
-- 默认跳过常见依赖和构建目录中的未跟踪文件及未修改源码。每次最多展示 1,200 个变更文件，含上下文共扫描最多 3,500 个文件。源码上限为每个 256 KiB、合计 12 MiB，补丁上限为每个 512 KiB、合计 8 MiB。遇到截断时请查看底部提示。
+- 默认跳过常见依赖和构建目录中的未跟踪文件及未修改源码。每次最多展示 3,000 个变更文件，含上下文共扫描最多 12,000 个文件。单个源码文件上限 4 MiB，源码总字节数不限，内存用量会随项目规模增加。补丁上限为每个 4 MiB、合计 32 MiB。底部提示会列出跳过的文件路径和原因。
 
 ## 许可
 

@@ -3,32 +3,47 @@ import WebKit
 
 // Only the bundled UI can talk to this bridge. No repository files are
 // loaded as documents, scripts or plugins.
-final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMessageHandler, WKNavigationDelegate {
     private var window: NSWindow!
-    private var web: WKWebView!
+    private var web: ProjectWebView!
     private let resource = Bundle.main.resourceURL!.appendingPathComponent("Web")
     private var index: URL { resource.appendingPathComponent("index.html") }
     private var root: URL?
     private var paths = Set<String>()
     private var sourceExtensions = Set<String>()
     private var recent = UserDefaults.standard.stringArray(forKey: "recentRoots") ?? []
-    private var loading = false
+    private var language = UserDefaults.standard.string(forKey: "language") == "zh" ? "zh" : "en"
+    private var workerBusy = true
+    private var reading: URL?
     private var pending: URL?
+    private var generation = 0
+    private var canLoad: Bool { !workerBusy && reading == nil && !sourceExtensions.isEmpty }
+
+    private var canvasOwnsFullScreen = false
+    private var enteringFullScreen = false
+    private var leaveAfterEntering = false
+
+    private func text(_ english: String, _ chinese: String) -> String {
+        language == "zh" ? chinese : english
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        setupMenus()
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
         config.userContentController.add(self, name: "branchtrace")
-        web = WKWebView(frame: .zero, configuration: config)
+        web = ProjectWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
         web.allowsMagnification = false
+        web.onProjectDrop = { [weak self] url in self?.openProject(url) }
+        setupMenus()
         let frame = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let content = NSRect(x: 0, y: 0, width: min(1490, frame.width - 46), height: min(945, frame.height - 78))
         window = NSWindow(contentRect: content, styleMask: [.titled, .resizable, .closable, .miniaturizable],
                           backing: .buffered, defer: false)
         window.title = "BranchTrace"
+        window.delegate = self
+        window.collectionBehavior.insert(.fullScreenPrimary)
         window.appearance = NSAppearance(named: .aqua)
         window.contentMinSize = NSSize(width: 940, height: 570)
         window.contentView = web
@@ -36,16 +51,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         window.center()
         window.setFrameAutosaveName("BranchTraceWindow")
         window.makeKeyAndOrderFront(nil)
+        web.enableProjectDrops()
         web.loadFileURL(index, allowingReadAccessTo: resource)
         NSApp.activate(ignoringOtherApps: true)
-        if CommandLine.arguments.count == 2, let arg = CommandLine.arguments.last, arg.hasPrefix("/") {
-            pending = URL(fileURLWithPath: arg)
+        if pending == nil, CommandLine.arguments.count == 2, let arg = CommandLine.arguments.last, arg.hasPrefix("/") {
+            openProject(URL(fileURLWithPath: arg))
         }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard urls.count == 1, let url = urls.first, isLocalProjectURL(url) else {
+            NSSound.beep()
+            return
+        }
+        window?.makeKeyAndOrderFront(nil)
+        openProject(url)
+    }
+
+    // Finder may ask us to open a file before WebKit or the language worker
+    // is ready. Keep the latest explicit request while a comparison runs.
+    private func openProject(_ url: URL) {
+        pending = url
+        loadPending()
+    }
+
+    private func loadPending() {
+        guard canLoad, let url = pending else { return }
+        pending = nil
+        load(url)
+    }
+
     private func setupMenus() {
+        web.dropTitle = text("Drop to open the Git repository", "松开以关联所在的 Git 仓库")
         let bar = NSMenu()
         NSApp.mainMenu = bar
         func menu(_ title: String) -> NSMenu {
@@ -55,27 +94,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             return menu
         }
         let app = menu("BranchTrace")
-        app.addItem(withTitle: "关于 BranchTrace", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        app.addItem(withTitle: text("About BranchTrace", "关于 BranchTrace"), action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         app.addItem(.separator())
-        app.addItem(withTitle: "隐藏 BranchTrace", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        app.addItem(withTitle: "退出 BranchTrace", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        let file = menu("仓库")
-        file.addItem(withTitle: "关联本地仓库…", action: #selector(choose), keyEquivalent: "o").target = self
-        file.addItem(withTitle: "刷新分析", action: #selector(refresh), keyEquivalent: "r").target = self
-        file.addItem(withTitle: "返回起始页", action: #selector(home), keyEquivalent: "0").target = self
+        app.addItem(withTitle: text("Hide BranchTrace", "隐藏 BranchTrace"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        app.addItem(withTitle: text("Quit BranchTrace", "退出 BranchTrace"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let file = menu(text("Repository", "仓库"))
+        file.addItem(withTitle: text("Open Local Repository…", "关联本地仓库…"), action: #selector(choose), keyEquivalent: "o").target = self
+        file.addItem(withTitle: text("Refresh Analysis", "刷新分析"), action: #selector(refresh), keyEquivalent: "r").target = self
+        file.addItem(withTitle: text("Back to Start", "返回起始页"), action: #selector(home), keyEquivalent: "0").target = self
         file.addItem(.separator())
-        file.addItem(withTitle: "关闭窗口", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-        let edit = menu("编辑")
-        for (label, action, key) in [("剪切", "cut:", "x"), ("复制", "copy:", "c"), ("粘贴", "paste:", "v"), ("全选", "selectAll:", "a")] {
+        file.addItem(withTitle: text("Close Window", "关闭窗口"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        let edit = menu(text("Edit", "编辑"))
+        for (label, action, key) in [(text("Cut", "剪切"), "cut:", "x"), (text("Copy", "复制"), "copy:", "c"),
+                                    (text("Paste", "粘贴"), "paste:", "v"), (text("Select All", "全选"), "selectAll:", "a")] {
             edit.addItem(withTitle: label, action: NSSelectorFromString(action), keyEquivalent: key)
         }
-        edit.addItem(withTitle: "搜索入口或文件", action: #selector(search), keyEquivalent: "f").target = self
-        let win = menu("窗口")
+        edit.addItem(withTitle: text("Find Entry or File", "搜索入口或文件"), action: #selector(search), keyEquivalent: "f").target = self
+        let win = menu(text("Window", "窗口"))
         NSApp.windowsMenu = win
-        win.addItem(withTitle: "最小化", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
-        win.addItem(withTitle: "缩放", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
-        let help = menu("帮助")
-        help.addItem(withTitle: "使用说明", action: #selector(guide), keyEquivalent: "?").target = self
+        win.addItem(withTitle: text("Minimize", "最小化"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        win.addItem(withTitle: text("Zoom", "缩放"), action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
+        let fullScreen = win.addItem(withTitle: text("Toggle Full Screen", "切换全屏"),
+                                     action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
+        fullScreen.keyEquivalentModifierMask = [.control, .command]
+        let help = menu(text("Help", "帮助"))
+        help.addItem(withTitle: text("User Guide", "使用说明"), action: #selector(guide), keyEquivalent: "?").target = self
     }
 
     @objc private func refresh() { emit("refresh") }
@@ -84,17 +127,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     @objc private func home() { emit("home") }
 
     @objc private func choose() {
-        guard !loading, !sourceExtensions.isEmpty, window.attachedSheet == nil else { return }
+        guard canLoad, window.attachedSheet == nil else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
-        panel.canChooseFiles = false
+        panel.canChooseFiles = true
         panel.allowsMultipleSelection = false
         panel.canCreateDirectories = false
         panel.directoryURL = root
-        panel.message = "请选择可信的本地 Git 仓库或其中的文件夹。代码仅在本机分析。"
-        panel.prompt = "关联仓库"
+        panel.message = text("Choose a trusted Git repository or any file or folder inside it. Code stays on this Mac.",
+                             "请选择可信的本地 Git 仓库或其中的文件、文件夹。代码仅在本机分析。")
+        panel.prompt = text("Open Repository", "关联仓库")
         panel.beginSheetModal(for: window) { [weak self] response in
-            if response == .OK, let url = panel.url { self?.load(url) }
+            if response == .OK, let url = panel.url { self?.openProject(url) }
         }
     }
 
@@ -105,28 +149,111 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         }
     }
 
-    private func load(_ directory: URL, base: String? = nil, working: Bool = true) {
-        guard !loading, !sourceExtensions.isEmpty else { return }
-        loading = true
+    private func loadFailed(_ message: String) {
+        emit("error", message)
+        reading = nil
+        workerBusy = false
+        loadPending()
+    }
+
+    // WebKit copies every argument across a process boundary. Await each
+    // delivery before sending another batch, and release its source text.
+    private func transferSnapshot(_ snapshot: [String: Any], generation token: Int) {
+        var header = snapshot
+        guard let path = header["root"] as? String,
+              var files = header.updateValue([[String: Any]](), forKey: "files") as? [[String: Any]] else {
+            loadFailed(text("Could not read the repository snapshot.", "无法读取仓库快照。"))
+            return
+        }
+        let byteLimit = 7 * 1024 * 1024
+        let fileLimit = 400
+        func size(_ file: [String: Any]) -> Int {
+            file.values.reduce(192) { $0 + (($1 as? String)?.utf8.count ?? 0) }
+        }
+        Task { @MainActor in
+            @MainActor func send(_ event: String, _ payload: Any = "") async throws {
+                guard generation == token else { throw CancellationError() }
+                _ = try await web.callAsyncJavaScript("return window.hostEvent(event, payload)",
+                    arguments: ["event": event, "payload": payload], in: nil, contentWorld: .page)
+            }
+            guard generation == token else { return }
+            let nextPaths = Set(files.compactMap { $0["path"] as? String })
+            do {
+                if files.count <= fileLimit && files.reduce(0, { $0 + size($1) }) <= byteLimit {
+                    header["files"] = files
+                    try await send("snapshot", header)
+                } else {
+                    try await send("snapshotStart", header)
+                    var cursor = 0
+                    while cursor < files.count {
+                        var batch = [[String: Any]]()
+                        var bytes = 0
+                        while cursor < files.count && batch.count < fileLimit {
+                            let count = size(files[cursor])
+                            if !batch.isEmpty && bytes + count > byteLimit { break }
+                            batch.append(files[cursor])
+                            bytes += count
+                            files[cursor] = [:]
+                            cursor += 1
+                        }
+                        try await send("snapshotChunk", batch)
+                    }
+                    try await send("snapshotEnd")
+                }
+            } catch {
+                guard generation == token else { return }
+                loadFailed(text("Could not send the repository to the analysis view. Please try again.",
+                                "向分析页面传输仓库数据失败，请重试。"))
+                return
+            }
+            guard generation == token else { return }
+            // A failed or interrupted transfer must not replace the active repo.
+            root = URL(fileURLWithPath: path)
+            paths = nextPaths
+            recent = Array(([path] + recent.filter { $0 != path }).prefix(6))
+            UserDefaults.standard.set(recent, forKey: "recentRoots")
+            emit("recent", recent)
+            reading = nil
+            loadPending()
+        }
+    }
+
+    private func load(_ item: URL, base: String? = nil, working: Bool = true) {
+        guard canLoad else { return }
+        reading = item
+        workerBusy = true
         emit("loading")
         let extensions = sourceExtensions
+        let currentGeneration = generation
+        let invalidPath = text("This file or folder is unavailable. Check the path and access permissions.",
+                               "所选文件或文件夹不可用，请检查路径和访问权限。")
         DispatchQueue.global(qos: .userInitiated).async {
             let result = Result {
-                try Repository.snapshot(directory: directory, base: base, includeWorking: working, extensions: extensions)
+                var isDirectory: ObjCBool = false
+                guard isLocalProjectURL(item),
+                      FileManager.default.fileExists(atPath: item.path, isDirectory: &isDirectory) else {
+                    throw NSError(domain: "BranchTrace", code: 1, userInfo: [NSLocalizedDescriptionKey: invalidPath])
+                }
+                let folder = isDirectory.boolValue ? item : item.deletingLastPathComponent()
+                let directory = folder.resolvingSymlinksInPath()
+                var snapshot = try Repository.snapshot(directory: directory, base: base,
+                                                       includeWorking: working, extensions: extensions)
+                if !isDirectory.boolValue, let rootPath = snapshot["root"] as? String {
+                    let prefix = URL(fileURLWithPath: rootPath).pathComponents
+                    let components = directory.appendingPathComponent(item.lastPathComponent).pathComponents
+                    if components.starts(with: prefix), components.count > prefix.count {
+                        snapshot["focusPath"] = components.dropFirst(prefix.count).joined(separator: "/")
+                    }
+                }
+                return snapshot
             }
             DispatchQueue.main.async {
-                self.loading = false
+                guard self.generation == currentGeneration else { return }
                 switch result {
                 case .success(let snapshot):
-                    guard let path = snapshot["root"] as? String else { self.emit("error", "无法识别仓库路径。"); return }
-                    self.root = URL(fileURLWithPath: path)
-                    self.paths = Set((snapshot["files"] as? [[String: Any]] ?? []).compactMap { $0["path"] as? String })
-                    self.recent = Array(([path] + self.recent.filter { $0 != path }).prefix(6))
-                    UserDefaults.standard.set(self.recent, forKey: "recentRoots")
-                    self.emit("recent", self.recent)
-                    self.emit("snapshot", snapshot)
+                    self.transferSnapshot(snapshot, generation: currentGeneration)
                 case .failure(let error):
-                    self.emit("error", error.localizedDescription)
+                    self.loadFailed(error.localizedDescription)
                 }
             }
         }
@@ -144,12 +271,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                     .filter { $0.pathExtension == "js" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
                 let scripts = [resource.appendingPathComponent("analyzer.js")] + plugins
                 let code = try scripts.map { try String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n;\n")
-                emit("init", ["recent": recent, "engine": code])
-            } catch { emit("error", "无法载入分析插件。请检查应用包是否完整。") }
+                emit("init", ["recent": recent, "engine": code, "language": language])
+            } catch {
+                emit("error", text("Could not load language plugins. Check the app bundle.",
+                                   "无法载入分析插件。请检查应用包是否完整。"))
+            }
         case "extensions":
             guard let names = body["names"] as? [String] else { return }
             sourceExtensions = Set(names)
-            if let url = pending { pending = nil; load(url) }
+            loadPending()
+        case "busy":
+            guard let value = body["value"] as? Bool else { return }
+            workerBusy = value
+            loadPending()
+        case "language":
+            guard let value = body["value"] as? String, ["en", "zh"].contains(value), value != language else { return }
+            language = value
+            UserDefaults.standard.set(value, forKey: "language")
+            setupMenus()
+        case "fullscreen":
+            if let value = body["value"] as? Bool { setCanvasFullScreen(value) }
         case "choose": choose()
         case "recent":
             if let i = body["index"] as? Int, recent.indices.contains(i) {
@@ -169,7 +310,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             if file.path.hasPrefix(root.resolvingSymlinksInPath().path + "/"),
                FileManager.default.fileExists(atPath: file.path) {
                 NSWorkspace.shared.activateFileViewerSelecting([file])
-            } else { emit("error", "当前工作区没有可定位的文件。") }
+            } else {
+                emit("error", text("The file is unavailable in this working tree.", "当前工作区没有可定位的文件。"))
+            }
         case "copy":
             if let value = body["value"] as? String, value.utf8.count < 8192 {
                 NSPasteboard.general.clearContents()
@@ -186,9 +329,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         decisionHandler(ok ? .allow : .cancel)
     }
 
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        self.web.enableProjectDrops()
+    }
+
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        pending = root
+        generation += 1
+        pending = pending ?? reading ?? root
+        reading = nil
+        workerBusy = true
+        sourceExtensions.removeAll()
+        setCanvasFullScreen(false)
         webView.reload()
+    }
+
+    // A canvas opened inside an already full-screen window never owns that
+    // window state. AppKit transitions are asynchronous, including Escape.
+    private func setCanvasFullScreen(_ enabled: Bool) {
+        if enabled {
+            leaveAfterEntering = false
+            guard !window.styleMask.contains(.fullScreen), !enteringFullScreen else { return }
+            canvasOwnsFullScreen = true
+            enteringFullScreen = true
+            window.toggleFullScreen(nil)
+        } else if canvasOwnsFullScreen {
+            if enteringFullScreen { leaveAfterEntering = true; return }
+            canvasOwnsFullScreen = false
+            if window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
+        }
+    }
+
+    func windowWillEnterFullScreen(_ notification: Notification) { enteringFullScreen = true }
+
+    func windowDidEnterFullScreen(_ notification: Notification) {
+        enteringFullScreen = false
+        if leaveAfterEntering {
+            leaveAfterEntering = false
+            setCanvasFullScreen(false)
+        }
+    }
+
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+        enteringFullScreen = false
+        leaveAfterEntering = false
+        canvasOwnsFullScreen = false
+    }
+
+    func windowWillExitFullScreen(_ notification: Notification) { canvasOwnsFullScreen = false }
+
+    func windowDidExitFullScreen(_ notification: Notification) {
+        emit("fullscreenExit")
     }
 }
 

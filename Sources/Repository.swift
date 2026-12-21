@@ -16,11 +16,12 @@ struct Repository {
     }
 
     private static let mib = 1_048_576
-    private static let fileLimit = 256 * 1024
-    private static let sourceLimit = 12 * mib
-    private static let patchLimit = 8 * mib
-    private static let changeLimit = 1200
-    private static let countLimit = 3500
+    private static let fileLimit = 4 * mib
+    private static let blobBatchSize = 16 * mib
+    private static let singlePatchLimit = 4 * mib
+    private static let patchLimit = 32 * mib
+    private static let changeLimit = 3000
+    private static let countLimit = 12000
     private static let excluded: Set<Substring> = [
         ".git", ".cache", ".next", ".nuxt", ".venv", ".yarn", "__pycache__", "vendor",
         "node_modules", "venv", "dist", "build", "target", "coverage", "Pods", "DerivedData"
@@ -32,14 +33,14 @@ struct Repository {
     private var config: [String] = [
         "--no-pager", "--no-optional-locks", "--no-replace-objects",
         "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
-        "-c", "core.quotePath=false", "-c", "core.bigFileThreshold=1m",
+        "-c", "core.quotePath=false", "-c", "core.bigFileThreshold=8m",
         "-c", "diff.submodule=short", "-c", "diff.relative=false"
     ]
 
     /// No shell, fetch, pager or inherited GIT_DIR/GIT_WORK_TREE. Drain stdout as the
     /// process runs and feed batch requests concurrently so neither pipe can stall.
     private func git(_ args: [String], input: Data? = nil, allowMissing: Bool = false,
-                     limit: Int = 24 * mib) throws -> Data {
+                     limit: Int = 96 * mib) throws -> Data {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
         process.arguments = config + args
@@ -182,9 +183,12 @@ struct Repository {
             "root": root.path, "name": root.lastPathComponent, "branch": branch.isEmpty ? String(head.prefix(8)) : branch,
             "head": String(head.prefix(8)), "base": selected, "refs": ids.keys.sorted(),
             "mergeBase": head.isEmpty ? "" : String(ancestor.prefix(8)), "includeWorking": working,
-            "files": files.filter { $0.status != " " || !$0.content.isEmpty }.map { $0.json }, "warnings": warnings
+            "files": files.filter { $0.status != " " || !$0.content.isEmpty }.map { $0.json }, "warnings": warnings,
+            "skipped": files.compactMap(\.skipped)
         ]
     }
+
+    private enum Skip: String { case size, link, io, encoding, patch }
 
     private struct File {
         let path: String
@@ -196,6 +200,15 @@ struct Repository {
         var patch = ""
         var content = ""
         var note: String?
+        var skip: Skip?
+        var bytes: Int?
+
+        var skipped: [String: Any]? {
+            guard let skip else { return nil }
+            var value: [String: Any] = ["path": path, "reason": skip.rawValue, "changed": status != " "]
+            value["bytes"] = bytes
+            return value
+        }
 
         var json: [String: Any] {
             var value: [String: Any] = [
@@ -217,7 +230,7 @@ struct Repository {
         let data: Data
         do { data = try git(args + ["--patch", "--unified=3"] + revisions) }
         catch Failure.overflow {
-            warnings.append("Git 输出超过 24 MiB，已保留文件和行数统计，省略补丁。")
+            warnings.append("Git 输出超过 96 MiB，已保留文件和行数统计，省略补丁。")
             data = try git(args + revisions)
         }
         guard !data.isEmpty else { return [] }
@@ -241,7 +254,10 @@ struct Repository {
             let deleted = status == "D"
             var file = File(path: path, status: status, oldPath: oldPath, object: String(fields[deleted ? 2 : 3]))
             let mode = fields[deleted ? 0 : 1]
-            if mode == "120000" { file.note = "符号链接，仅展示链接本身" }
+            if mode == "120000" {
+                file.note = "符号链接，仅展示链接本身"
+                file.skip = .link
+            }
             if mode == "160000" { file.note = "Git 子模块" }
             files.append(file)
         }
@@ -251,7 +267,10 @@ struct Repository {
             if stat[2].isEmpty { _ = try next() }
             let path = stat[2].isEmpty ? try next() : String(stat[2])
             guard path == files[i].path else { throw Failure.problem("Git 文件统计与变更列表不匹配。") }
-            if stat[0] == "-" { files[i].note = "二进制文件或超过 1 MiB 的文件" }
+            if stat[0] == "-", files[i].note == nil {
+                files[i].note = "二进制文件或超过 8 MiB 的文件"
+                files[i].skip = .encoding
+            }
             files[i].additions = Int(stat[0]) ?? 0
             files[i].deletions = Int(stat[1]) ?? 0
         }
@@ -259,7 +278,10 @@ struct Repository {
             warnings.append("仅展示前 \(Self.changeLimit) 个变更文件，部分链路可能缺失。")
             files = Array(files.prefix(Self.changeLimit))
         }
-        guard let split else { return files }
+        guard let split else {
+            for i in files.indices where files[i].note == nil { files[i].skip = .patch }
+            return files
+        }
         var offset = split.upperBound
         let delimiter = Data("\ndiff --git ".utf8)
         var remaining = Self.patchLimit
@@ -271,16 +293,19 @@ struct Repository {
                 offset = data.range(of: delimiter, in: offset..<data.endIndex).map { $0.lowerBound + 1 } ?? data.endIndex
             }
             let length = offset - begin
-            if length > 0, length <= min(remaining, 512 * 1024),
+            if length > 0, length <= min(remaining, Self.singlePatchLimit),
                let patch = String(data: data[begin..<offset], encoding: .utf8) {
                 files[i].patch = patch
                 remaining -= length
             } else {
-                files[i].note = "补丁过大或不是 UTF-8，已省略"
+                if files[i].note == nil {
+                    files[i].note = "补丁过大或不是 UTF-8，已省略"
+                    files[i].skip = length > min(remaining, Self.singlePatchLimit) ? .patch : .encoding
+                }
                 omitted += 1
             }
         }
-        if omitted > 0 { warnings.append("\(omitted) 个补丁超过 512 KiB、总计 8 MiB 或编码异常，已省略。") }
+        if omitted > 0 { warnings.append("\(omitted) 个补丁超过 4 MiB、总计 32 MiB 或编码异常，已省略。") }
         return files
     }
 
@@ -341,100 +366,155 @@ struct Repository {
         }
     }
 
-    private mutating func readContents(_ files: inout [File], working: Bool) throws {
-        var budget = Self.sourceLimit
+    private func readContents(_ files: inout [File], working: Bool) throws {
         var patchBudget = Self.patchLimit - files.reduce(0) { $0 + $1.patch.utf8.count }
-        var skipped = 0
         let rootFD = open(root.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         guard rootFD >= 0 else { throw Failure.problem("无法读取仓库目录。") }
         defer { close(rootFD) }
-        let objects = files.indices.filter { (!working || files[$0].status == "D") && files[$0].note == nil }
-        let blobs = try readBlobs(objects.map { files[$0].object })
-        for i in files.indices where files[i].note == nil {
-            let data: Data?
+
+        // A binary diff still gets a size check. An omitted patch never prevents
+        // analysis of a source file that fits the per-file limit.
+        var objects: [String: [Int]] = [:]
+        var requested = Set<String>()
+        for i in files.indices {
+            guard files[i].note == nil || files[i].skip == .encoding || files[i].skip == .patch else { continue }
+            let read = files[i].skip != .encoding
             if working && files[i].status != "D" {
-                data = Self.readLocal(rootFD, path: files[i].path)
-            } else {
-                data = blobs[files[i].object]
-            }
-            guard let data, data.count <= budget else {
-                files[i].note = "文件过大、无法读取或已达到扫描上限"
-                skipped += 1
-                continue
-            }
-            guard !data.contains(0), let content = String(data: data, encoding: .utf8) else {
-                files[i].note = "二进制文件或非 UTF-8 文本"
-                continue
-            }
-            budget -= data.count
-            files[i].content = content
-            if files[i].status == "?" {
-                let path = files[i].path.replacingOccurrences(of: "\n", with: "\\n")
-                let lines = data.split(separator: 10, omittingEmptySubsequences: false)
-                let count = lines.count - (lines.last?.isEmpty == true ? 1 : 0)
-                files[i].additions = count
-                guard count > 0 else { files[i].note = "空文件"; continue }
-                var patch = "diff --git a/\(path) b/\(path)\nnew file mode 100644\n--- /dev/null\n+++ b/\(path)\n@@ -0,0 +1,\(count) @@\n"
-                for line in lines.prefix(count) { patch += "+" + String(decoding: line, as: UTF8.self) + "\n" }
-                if data.last != 10 { patch += "\\ No newline at end of file\n" }
-                if patch.utf8.count <= min(512 * 1024, patchBudget) {
-                    patchBudget -= patch.utf8.count
-                    files[i].patch = patch
-                } else {
-                    files[i].note = "补丁超过展示上限"
-                    skipped += 1
+                let source = Self.readLocal(rootFD, path: files[i].path, read: read)
+                source.apply(to: &files[i])
+                if files[i].status == "?", let text = source.text {
+                    Self.addPatch(to: &files[i], text: text, budget: &patchBudget)
                 }
+            } else {
+                let id = files[i].object
+                objects[id, default: []].append(i)
+                if read { requested.insert(id) }
             }
         }
-        if skipped > 0 {
-            warnings.append("\(skipped) 个文件未完整读取。源码上限为每个 256 KiB、总计 12 MiB，跳过链接和不可读文件。")
+        try readBlobs(Array(objects.keys), requested: requested) { id, source in
+            for index in objects[id] ?? [] { source.apply(to: &files[index]) }
+        }
+    }
+
+    // Count added lines without splitting a newline-heavy file into millions
+    // of individual slices. Check the exact patch size before constructing it.
+    private static func addPatch(to file: inout File, text: String, budget: inout Int) {
+        let utf8 = text.utf8
+        guard !utf8.isEmpty else { file.note = "空文件"; return }
+        let terminated = utf8.last == 10
+        let count = utf8.reduce(terminated ? 0 : 1) { $1 == 10 ? $0 + 1 : $0 }
+        file.additions = count
+        let path = file.path.replacingOccurrences(of: "\n", with: "\\n")
+        let header = "diff --git a/\(path) b/\(path)\nnew file mode 100644\n--- /dev/null\n+++ b/\(path)\n@@ -0,0 +1,\(count) @@\n"
+        let suffix = terminated ? "" : "\n\\ No newline at end of file\n"
+        let size = header.utf8.count + utf8.count + count + suffix.utf8.count
+        guard size <= min(Self.singlePatchLimit, budget) else {
+            file.note = "补丁超过展示上限"
+            file.skip = .patch
+            return
+        }
+        var bytes = Data(header.utf8)
+        bytes.reserveCapacity(size)
+        var start = true
+        for byte in utf8 {
+            if start { bytes.append(43) }
+            bytes.append(byte)
+            start = byte == 10
+        }
+        bytes.append(contentsOf: suffix.utf8)
+        budget -= bytes.count
+        file.patch = String(decoding: bytes, as: UTF8.self)
+    }
+
+    private struct Source {
+        var size: Int?
+        var text: String?
+        var skip: Skip?
+
+        static func decode(_ data: Data) -> Source {
+            guard !data.contains(0), let text = String(data: data, encoding: .utf8) else {
+                return Source(size: data.count, skip: .encoding)
+            }
+            return Source(size: data.count, text: text)
+        }
+
+        func apply(to file: inout File) {
+            file.bytes = size
+            if let skip {
+                file.skip = skip
+                file.note = file.note ?? (skip == .encoding ? "二进制文件或非 UTF-8 文本" : "文件过大、无法读取或已达到扫描上限")
+            } else if let text, file.skip != .encoding {
+                file.content = text
+            }
         }
     }
 
     // Reject symlinks in every component, including a parent replaced during scanning.
-    private static func readLocal(_ rootFD: Int32, path: String) -> Data? {
-        guard !path.hasPrefix("/"), !path.split(separator: "/").contains("..") else { return nil }
+    private static func readLocal(_ rootFD: Int32, path: String, read: Bool) -> Source {
+        guard !path.hasPrefix("/"), !path.split(separator: "/").contains("..") else { return Source(skip: .io) }
         let fd = openat(rootFD, path, O_RDONLY | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC)
-        guard fd >= 0 else { return nil }
+        guard fd >= 0 else { return Source(skip: errno == ELOOP ? .link : .io) }
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         defer { try? handle.close() }
         var info = stat()
-        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
-              info.st_size <= Self.fileLimit else { return nil }
-        if info.st_size == 0 { return Data() }
-        return try? handle.read(upToCount: Self.fileLimit)
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return Source(skip: .io) }
+        let size = Int(info.st_size)
+        guard size <= Self.fileLimit else { return Source(size: size, skip: .size) }
+        guard read else { return Source(size: size) }
+        if size == 0 { return Source(size: 0, text: "") }
+        guard let data = try? handle.read(upToCount: size), data.count == size else {
+            return Source(size: size, skip: .io)
+        }
+        return .decode(data)
     }
 
-    /// Size-check historical blobs before a single bounded batch read. Never pass
-    /// paths or repository-controlled revision expressions to cat-file.
-    private func readBlobs(_ ids: [String]) throws -> [String: Data] {
-        let unique = NSOrderedSet(array: ids).array.compactMap { $0 as? String }
-        guard !unique.isEmpty else { return [:] }
+    /// Size-check unique historical blobs, then decode each batch directly into
+    /// the snapshot. The batch size bounds transient buffers, not total source.
+    private func readBlobs(_ ids: [String], requested: Set<String>,
+                           consume: (String, Source) -> Void) throws {
+        guard !ids.isEmpty else { return }
         func batch(_ mode: String, _ keys: [String]) throws -> Data {
             try git(["cat-file", mode], input: Data((keys.joined(separator: "\n") + "\n").utf8))
         }
-        let sizes = try batch("--batch-check", unique)
+        func load(_ keys: [String]) throws {
+            let bytes = try batch("--batch", keys)
+            var offset = 0
+            for key in keys {
+                guard let end = bytes[offset...].firstIndex(of: 10) else {
+                    consume(key, Source(skip: .io))
+                    continue
+                }
+                let fields = String(decoding: bytes[offset..<end], as: UTF8.self).split(separator: " ")
+                offset = end + 1
+                guard fields.count == 3, fields[0] == key, fields[1] == "blob",
+                      let size = Int(fields[2]), (0...Self.fileLimit).contains(size),
+                      offset + size < bytes.count else {
+                    consume(key, Source(skip: .io))
+                    continue
+                }
+                consume(key, .decode(bytes[offset..<(offset + size)]))
+                offset += size + 1
+            }
+        }
+        let sizes = try batch("--batch-check", ids).split(separator: 10)
         var keys: [String] = []
-        var remaining = Self.sourceLimit
-        for record in sizes.split(separator: 10) {
-            let info = String(decoding: record, as: UTF8.self).split(separator: " ")
-            guard info.count == 3, info[1] == "blob", let size = Int(info[2]),
-                  size <= min(Self.fileLimit, remaining) else { continue }
-            keys.append(String(info[0]))
-            remaining -= size
+        var bytes = 0
+        for (index, key) in ids.enumerated() {
+            let info = index < sizes.count ? String(decoding: sizes[index], as: UTF8.self).split(separator: " ") : []
+            guard info.count == 3, info[0] == key, info[1] == "blob", let size = Int(info[2]), size >= 0 else {
+                consume(key, Source(skip: .io))
+                continue
+            }
+            if size > Self.fileLimit { consume(key, Source(size: size, skip: .size)); continue }
+            if !requested.contains(key) { consume(key, Source(size: size)); continue }
+            if bytes + size > Self.blobBatchSize {
+                try autoreleasepool { try load(keys) }
+                keys.removeAll(keepingCapacity: true)
+                bytes = 0
+            }
+            keys.append(key)
+            bytes += size
         }
-        guard !keys.isEmpty else { return [:] }
-        let bytes = try batch("--batch", keys)
-        var result: [String: Data] = [:]
-        var offset = 0
-        for key in keys {
-            guard let end = bytes[offset...].firstIndex(of: 10) else { break }
-            let fields = String(decoding: bytes[offset..<end], as: UTF8.self).split(separator: " ")
-            guard fields.count == 3, fields[0] == key, let size = Int(fields[2]),
-                  end + 1 + size < bytes.count else { break }
-            result[key] = bytes[(end + 1)..<(end + 1 + size)]
-            offset = end + 2 + size
-        }
-        return result
+        if !keys.isEmpty { try load(keys) }
     }
 }

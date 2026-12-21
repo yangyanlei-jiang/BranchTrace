@@ -10,15 +10,15 @@ function welcome() {
   $('#home').hidden = false;
   $('#home').innerHTML = `
     <header><div class="brand">${logo}BranchTrace</div><span class="spacer"></span>
-      <button data-act="help" class="quiet">${icon('help')}使用说明</button></header>
+      ${languageButton()}<button data-act="help" class="quiet">${icon('help')}${tr('使用说明')}</button></header>
     <div class="welcome">
       <section class="intro">
-        <div class="eyebrow">${icon('branch',18)} GIT 分支分析</div>
-        <h1>从接口出发，<br>看清每一步改动。</h1>
-        <p>关联本地仓库，将当前分支的代码改动串成调用链。<br>点击任意节点，查看对应的源码和差异。</p>
-        <div class="actions"><button class="primary" data-act="choose">${icon('folder',18)}关联 Git 仓库 <kbd>⌘O</kbd></button>
-          <button data-act="example">体验示例 ${icon('right')}</button></div>
-        <div id="recent"></div>
+        <div class="eyebrow">${icon('branch',18)} ${tr('GIT 分支分析')}</div>
+        <h1>${tr('从接口出发，<br>看清每一步改动。')}</h1>
+        <p>${tr('关联本地仓库，将当前分支的代码改动串成调用链。<br>点击任意节点，查看对应的源码和差异。')}</p>
+        <div class="actions"><button class="primary" data-act="choose">${icon('folder',18)}${tr('关联 Git 仓库')} <kbd>⌘O</kbd></button>
+          <button data-act="example">${tr('体验示例')} ${icon('right')}</button></div>
+        <div class="drop-hint">${tr('拖入项目文件夹或任意项目文件，自动关联 Git 仓库。')}</div><div id="recent"></div>
       </section>
       <section id="preview" class="dots">
         <div class="preview-content">
@@ -35,20 +35,21 @@ function welcome() {
         </div>
       </section>
     </div>
-    <footer><span>${icon('lock',14)}本地只读分析</span><span class="spacer"></span><button data-act="plugins">${icon('plug',14)}语言插件</button><span>v0.1.0</span></footer>`;
+    <footer><span>${icon('lock',14)}${tr('本地只读分析')}</span><span class="spacer"></span><button data-act="plugins">${icon('plug',14)}${tr('语言插件')}</button><span>v0.1.1</span></footer>`;
   recentList();
 }
 function recentList() {
-  $('#recent').innerHTML = S.recent.length ? `<div class="recent-head">最近打开 <button data-act="clear">清空记录</button></div>${S.recent.map((p,i) => `<button class="recent-row" title="${h(p)}" data-act="recent" data-index="${i}">${icon('folder')}<strong class="clip">${h(leaf(p))}</strong><span class="clip">${h(dir(p))}</span>${icon('next',14)}</button>`).join('')}` : `<div class="compat">${icon('plug',15)} PHP / Laravel &nbsp;·&nbsp; JavaScript &nbsp;·&nbsp; TypeScript &nbsp;·&nbsp; Vue</div>`;
+  $('#recent').innerHTML = S.recent.length ? `<div class="recent-head">${tr('最近打开')} <button data-act="clear">${tr('清空记录')}</button></div>${S.recent.map((p,i) => `<button class="recent-row" title="${h(p)}" data-act="recent" data-index="${i}">${icon('folder')}<strong class="clip">${h(leaf(p))}</strong><span class="clip">${h(dir(p))}</span>${icon('next',14)}</button>`).join('')}` : `<div class="compat">${icon('plug',15)} PHP / Laravel &nbsp;·&nbsp; JavaScript &nbsp;·&nbsp; TypeScript &nbsp;·&nbsp; Vue</div>`;
 }
 function busy(message='') {
   S.busy = !!message;
+  send('busy',{value:S.busy});
   $('#busy').hidden = !message;
   $('#progress').textContent = message;
 }
 function failure(message) {
   busy();
-  dialog('暂时无法完成分析', `<p>${h(message)}</p><div class="actions"><button class="primary" data-act="choose">重新选择仓库</button><button data-act="close">关闭</button></div>`);
+  dialog(tr('暂时无法完成分析'), `<p>${h(diagnostic(message))}</p><div class="actions"><button class="primary" data-act="choose">${tr('重新选择仓库')}</button><button data-act="close">${tr('关闭')}</button></div>`);
 }
 let worker, analyzing, timer, engine;
 function startEngine(source) {
@@ -81,7 +82,7 @@ function startEngine(source) {
       const input = analyzing;
       analyzing = null;
       fileFallback(input, e.message);
-    } else failure('语言插件未能初始化。' + e.message);
+    } else failure(tr('语言插件未能初始化。') + e.message);
   };
 }
 function fileFallback(input, reason) {
@@ -89,32 +90,35 @@ function fileFallback(input, reason) {
     id:f.path, path:f.path, kind:'file', name:leaf(f.path), line:1, changed:true,
     additions:f.additions, deletions:f.deletions, hunks:[]
   }));
-  display(input, {nodes, entries:nodes.map(n=>n.id), edges:[], warnings:['已退回文件视图。' + reason]});
+  display(input, {nodes, entries:nodes.map(n=>n.id), edges:[], warnings:[tr('已退回文件视图。') + reason]});
   S.mode = 'files';
   sidebar();
 }
 function analyze(data, demo=false, exampleNode) {
-  busy('正在追溯调用链…');
+  busy(tr('正在追溯调用链…'));
   analyzing = {data,demo,exampleNode};
   worker.postMessage(data);
   timer = setTimeout(()=>{
     worker.terminate();
     const input = analyzing;
     analyzing = null;
-    fileFallback(input, '分析超过 25 秒。');
+    fileFallback(input, tr('分析超过 25 秒。'));
     startEngine(engine);
   },25000);
 }
 
 function display({data,demo,exampleNode},graph) {
+  if (S.full && data.focusPath) setFull(false);
   const preserve = !$('#desk').hidden && S.demo===demo && S.data?.root === data.root;
   const prior = preserve && S.index.get(S.selected);
+  const sameRepo=preserve && S.data.branch===data.branch;
   S.demo = demo;
   S.data = data;
   S.graph = graph;
   S.index = new Map(graph.nodes.map(n=>[n.id,n]));
   S.files = new Map(data.files.map(f=>[f.path,f]));
   S.changed = data.files.filter(f=>f.changed);
+  restoreWatches(sameRepo);
   S.out = new Map();
   S.incoming = new Map();
   for (const edge of graph.edges) {
@@ -127,7 +131,8 @@ function display({data,demo,exampleNode},graph) {
   const weight = n => n.route ? 0 : S.out.has(n.id) ? 1 : 2;
   S.entries.sort((a,b)=>weight(a)-weight(b) || (demo ? Number(b.route==='POST /api/orders')-Number(a.route==='POST /api/orders') : 0));
   S.warnings = [...new Set([...data.warnings,...graph.warnings])];
-  if (!preserve) { S.mode='entries'; $('#search').value=''; }
+  S.noticeCount=S.warnings.length+(data.skipped||[]).length;
+  if (!preserve || data.focusPath) { S.active=null; S.mode='entries'; $('#search').value=''; }
   $('#home').hidden=true;
   $('#desk').hidden=false;
   busy();
@@ -135,6 +140,19 @@ function display({data,demo,exampleNode},graph) {
   const selection = exampleNode
     ? graph.nodes.find(n=>exampleNode==='route' ? n.route==='POST /api/orders' : n.name===exampleNode)
     : prior && graph.nodes.find(n=>n.path===prior.path && n.name===prior.name);
+  if (data.focusPath) {
+    if (S.files.get(data.focusPath)?.changed) {
+      S.mode='files';
+      chooseFile(data.focusPath);
+      $('#items .current')?.scrollIntoView({block:'nearest'});
+      return;
+    }
+    toast(tr('当前文件没有改动，已打开所在仓库。'));
+  } else if (preserve && S.scope && S.files.get(S.scope.path)?.changed) {
+    const prev = S.scope;
+    chooseFile(prev.path,selection?.id===prev.method ? prev.method : '',S.active);
+    return;
+  }
   const first = selection ? findEntry(selection.id) : S.entries[0];
   chooseEntry(first?.id, selection?.id);
 }
@@ -142,40 +160,40 @@ function toolbar() {
   const d = S.data;
   const sum = S.changed.reduce((a,f)=>({additions:a.additions+f.additions,deletions:a.deletions+f.deletions}), {additions:0,deletions:0});
   $('#toolbar').innerHTML = `
-    <button class="brand" data-act="home" title="起始页 ⌘0">${logo}<span>BranchTrace</span></button>
+    <button class="brand" data-act="home" title="${tr('起始页 ⌘0')}">${logo}<span>BranchTrace</span></button>
     <i class="rule"></i>
-    <button class="repo" data-act="home" title="${h(S.demo?'示例仓库':d.root)}">${icon('folder',17)}<strong class="clip">${h(d.name)}</strong>${S.demo?'<em>示例</em>':''}${icon('down',14)}</button>
+    <button class="repo" data-act="home" title="${h(S.demo?tr('示例仓库'):d.root)}">${icon('folder',17)}<strong class="clip">${h(d.name)}</strong>${S.demo?`<em>${tr('示例')}</em>`:''}${icon('down',14)}</button>
     <div class="compare">
-      <span class="branch" title="当前分支 ${h(d.branch)}">${icon('branch',15)}<b class="clip">${h(d.branch)}</b></span>
+      <span class="branch" title="${tr('当前分支')} ${h(d.branch)}">${icon('branch',15)}<b class="clip">${h(d.branch)}</b></span>
       ${icon('right',15)}
-      <button title="比较基准 ${h(d.base)}" data-act="base" ${S.demo?'disabled':''}><span class="clip">${h(d.base)}</span>${S.demo?'':icon('down',13)}</button>
+      <button title="${tr('比较基准')} ${h(d.base)}" data-act="base" ${S.demo?'disabled':''}><span class="clip">${h(d.base)}</span>${S.demo?'':icon('down',13)}</button>
     </div>
     <span class="spacer"></span>
-    ${S.demo ? `<button data-act="choose" class="primary">${icon('folder')}关联 Git 仓库</button>` :
-    `<label class="working" title="包括暂存、未暂存及未跟踪文件的最终内容"><input type="checkbox" id="working" ${d.includeWorking?'checked':''}>包含工作区</label>
-    ${actionButton('refresh','refresh','刷新分析 ⌘R')}${actionButton('choose','folder','打开其他仓库 ⌘O')}`}
-    ${actionButton('help','help','使用说明')}
+    ${S.demo ? `<button data-act="choose" class="primary">${icon('folder')}${tr('关联 Git 仓库')}</button>` :
+    `<label class="working" title="${tr('包括暂存、未暂存及未跟踪文件的最终内容')}"><input type="checkbox" id="working" ${d.includeWorking?'checked':''}>${tr('包含工作区')}</label>
+    ${actionButton('refresh','refresh',tr('刷新分析 ⌘R'))}${actionButton('choose','folder',tr('打开其他仓库 ⌘O'))}`}
+    ${languageButton()}${actionButton('help','help',tr('使用说明'))}
   `;
-  $('#plugins').innerHTML = `${icon('plug')}语言插件 <span class="spacer"></span>${S.plugins.length} 个已加载 ${icon('next',14)}`;
-  $('#status').innerHTML = `<span class="ok">${icon('check',14)}${S.demo?'示例仓库':'本地分析完成'}</span>
-    <span>${S.changed.length} 个文件 ${stats(sum)}</span> <span>${S.entries.length} 个入口</span>
-    ${S.warnings.length ? `<button class="warning" data-act="warnings">${icon('warn',14)}${S.warnings.length} 条提示</button>` : ''}
-    <span class="spacer"></span><span title="共同祖先 → 当前提交" class="hash">${h(d.mergeBase || '空目录')} → ${h(d.head || '未提交')}</span><span>${icon('lock',12)}本地只读</span>`;
+  $('#plugins').innerHTML = `${icon('plug')}${tr('语言插件')} <span class="spacer"></span>${S.plugins.length} ${tr('个已加载')} ${icon('next',14)}`;
+  $('#status').innerHTML = `<span class="ok">${icon('check',14)}${S.demo?tr('示例仓库'):tr('本地分析完成')}</span>
+    <span>${amount(S.changed.length,"file","个文件")} ${stats(sum)}</span> <span>${amount(S.entries.filter(n=>n.route).length,"endpoint","个接口")}</span>
+    ${S.noticeCount ? `<button class="warning" data-act="warnings">${icon('warn',14)}${amount(S.noticeCount,"note","条提示")}</button>` : ''}
+    <span class="spacer"></span><span title="${tr('共同祖先 → 当前提交')}" class="hash">${h(d.mergeBase || tr('空目录'))} → ${h(d.head || tr('未提交'))}</span><span>${icon('lock',12)}${tr('本地只读')}</span>`;
 }
 function refresh(base=S.data?.base,working=S.data?.includeWorking) {
   if (S.demo || !S.data || $('#desk').hidden || S.busy) return;
   send('refresh',{base,working});
 }
 function bases() {
-  dialog('选择比较基准',`<p>从所选分支与当前分支的共同祖先开始比较。切换基准不会切换分支。</p>
-    <input id="refFilter" type="search" placeholder="搜索本地或远程分支" autocomplete="off" spellcheck="false">
+  dialog(tr('选择比较基准'),`<p>${tr('从所选分支与当前分支的共同祖先开始比较。切换基准不会切换分支。')}</p>
+    <input id="refFilter" type="search" placeholder="${tr('搜索本地或远程分支')}" autocomplete="off" spellcheck="false">
     <div id="refs"></div>`);
   function filter() {
     const q=$('#refFilter').value.toLowerCase();
     $('#refs').innerHTML = S.data.refs.map((ref,i)=>({ref,i})).filter(({ref})=>ref.toLowerCase().includes(q)).slice(0,300).map(({ref,i})=>
       `<button class="row" data-act="ref" data-index="${i}">${icon('branch',15)}<span class="clip">${h(ref)}</span>
-      <small>${ref==='HEAD'?'当前提交':ref==='HEAD~1'?'上一次提交':ref===S.data.branch?'当前分支':''}</small>
-      <span class="spacer"></span>${ref===S.data.base?icon('check'):''}</button>`).join('') || '<p>没有匹配的分支</p>';
+      <small>${ref==='HEAD'?tr('当前提交'):ref==='HEAD~1'?tr('上一次提交'):ref===S.data.branch?tr('当前分支'):''}</small>
+      <span class="spacer"></span>${ref===S.data.base?icon('check'):''}</button>`).join('') || `<p>${tr('没有匹配的分支')}</p>`;
   }
   $('#refFilter').oninput = filter;
   $('#refFilter').focus();
@@ -183,45 +201,56 @@ function bases() {
 }
 function sidebar() {
   const byEntry=S.mode==='entries';
-  $('#modes').innerHTML = `<button data-act="entries" class="${byEntry?'on':''}">入口 <em>${S.entries.length}</em></button>
-    <button data-act="files" class="${!byEntry?'on':''}">文件 <em>${S.changed.length}</em></button>`;
+  $('#modes').innerHTML = `<button data-act="entries" class="${byEntry?'on':''}">${tr('入口')} <em>${S.entries.length}</em></button>
+    <button data-act="files" class="${!byEntry?'on':''}">${tr('文件')} <em>${S.changed.length}</em></button>`;
   const q = $('#search').value.trim().toLowerCase();
   const matches = (n) => [n.path,n.name,n.route,n.owner].some(x=>x?.toLowerCase().includes(q));
   const group = (title,html) => html ? `<h4>${title}</h4>${html}` : '';
   const nodeRow = (n,act) => `<button class="item ${(act==='entry'?S.active:S.selected)===n.id?'current':''}" data-act="${act}" data-id="${h(n.id)}" title="${h(nodeTitle(n)+' · '+n.path)}">
     <strong>${n.route?routeLabel(n):icon(glyph(n),15)+`<span class="clip">${h(nodeTitle(n))}</span>`}</strong>
-    <small class="clip">${h(n.kind==='file'?dir(n.path)||'仓库根目录':leaf(n.path)+' : '+n.line)}</small></button>`;
+    <small class="clip">${h(n.kind==='file'?dir(n.path)||tr('仓库根目录'):leaf(n.path)+' : '+n.line)}</small></button>`;
   const filtered = S.entries.filter(matches);
   const entries = filtered.slice(0,1000);
   const result = byEntry ? [
-    group('接口入口',entries.filter(n=>n.route).map(n=>nodeRow(n,'entry')).join('')),
-    group('函数与模块',entries.filter(n=>!n.route && S.out.has(n.id)).map(n=>nodeRow(n,'entry')).join('')),
-    group('独立改动',entries.filter(n=>!n.route && !S.out.has(n.id)).map(n=>nodeRow(n,'entry')).join('')),
-    q ? group('链路节点',S.graph.nodes.filter(n=>matches(n)&&!S.entryIDs.has(n.id)).slice(0,300).map(n=>nodeRow(n,'node')).join('')) : ''
-  ].join('') : group('变更文件', S.changed.map((f,i)=>({f,i})).filter(({f})=>matches(f)).map(({f,i})=>`<button data-act="file" data-index="${i}" title="${h(f.path)}" class="item ${S.index.get(S.selected)?.path===f.path?'current':''}">
+    group(tr('接口入口'),entries.filter(n=>n.route).map(n=>nodeRow(n,'entry')).join('')),
+    group(tr('函数与模块'),entries.filter(n=>!n.route && S.out.has(n.id)).map(n=>nodeRow(n,'entry')).join('')),
+    group(tr('独立改动'),entries.filter(n=>!n.route && !S.out.has(n.id)).map(n=>nodeRow(n,'entry')).join('')),
+    q ? group(tr('链路节点'),S.graph.nodes.filter(n=>matches(n)&&!S.entryIDs.has(n.id)).slice(0,300).map(n=>nodeRow(n,'node')).join('')) : ''
+  ].join('') : group(tr('变更文件'), S.changed.map((f,i)=>({f,i})).filter(({f})=>matches(f)).map(({f,i})=>`<button data-act="file" data-index="${i}" title="${h(f.path)}" class="item ${(S.scope?.path||S.index.get(S.selected)?.path)===f.path?'current':''}">
     <strong><em class="status ${f.status==='?'?'A':f.status}">${h(f.status)}</em><span class="clip">${h(leaf(f.path))}</span>${stats(f)}</strong>
-    <small class="clip">${h(dir(f.path)||'仓库根目录')}</small></button>`).join(''));
-  const cut = byEntry && filtered.length > entries.length ? '<div class="notice">显示前 1,000 个入口，请搜索以缩小范围。</div>' : '';
-  $('#items').innerHTML = (result + cut) || `<div class="nothing">${q?'没有匹配结果':'暂无改动'}</div>`;
+    <small class="clip">${h(dir(f.path)||tr('仓库根目录'))}</small></button>`).join(''));
+  const cut = byEntry && filtered.length > entries.length ? `<div class="notice">${tr('显示前 1,000 个入口，请搜索以缩小范围。')}</div>` : '';
+  $('#items').innerHTML = (result + cut) || `<div class="nothing">${q?tr('没有匹配结果'):tr('暂无改动')}</div>`;
 }
+
 function guide() {
-  dialog('使用 BranchTrace',`
-    <h3>1　关联可信的本地仓库</h3><p>按 ⌘O 选择已克隆的 Git 仓库或其中的文件夹。应用只记录最近打开的目录，起始页可以清空记录。</p>
-    <h3>2　确认比较范围</h3><p>顶部左侧是当前分支，右侧是比较基准。默认从共同祖先开始。选择 HEAD 并勾选「包含工作区」可单看未提交的内容。远程分支使用已有的本地记录。按 ⌘R 重新读取。</p>
-    <h3>3　沿调用链查看差异</h3><p>从入口点进来，绿色代表有改动，灰色表示经过的未改动节点。虚线表示文件引用。点击节点可查看相关差异块、整个文件的差异或该段源码。源码中浅蓝色高亮标出调用行。按 ⌘F 搜索，拖动空白处平移，双指捏合缩放。</p>
-    <h3>分析范围</h3><p>链路由语言插件静态推断，动态调用、依赖注入、已删除的调用和同名方法可能有遗漏或误判。文件列表保留未能关联的变更。示例数据只用于体验。</p>`);
+  const sections = language==='en' ? [
+    ['1  Open a trusted repository','Drop a folder or file into the window or press ⌘O. BranchTrace locates the Git root automatically. Clear recent paths on the home screen.'],
+    ['2  Choose a base','The current branch is on the left. The base on the right determines the common ancestor. Compare with HEAD and enable Working tree to isolate uncommitted edits. Press ⌘R to refresh.'],
+    ['3  Follow a call','Select a route, or choose a file and use the two menus above its graph to explore callers and methods. Click a node to see its diff and source. Use ⌘F to search. Drag to pan and pinch to zoom. Press Esc to exit the full-screen graph.'],
+    ['Reading the graph','Green marks changed nodes. Dashed amber lines indicate possible runtime dispatch. Dotted links show imports. Static analysis may miss dynamic calls or resolve similar names incorrectly. All changes remain available under Files.']
+  ] : [
+    ['1　关联可信的本地仓库','将项目文件或文件夹拖入窗口，或按 ⌘O 选择。应用会自动定位 Git 根目录。可在起始页清空最近打开的记录。'],
+    ['2　确认比较范围','顶部左侧是当前分支，右侧是比较基准。默认从共同祖先开始。选择 HEAD 并勾选「包含工作区」可单看未提交的内容。按 ⌘R 刷新。'],
+    ['3　沿调用链查看差异','从入口进入，或选择文件，通过图上方的两个菜单切换入口与方法。点击节点查看对应的差异与源码。按 ⌘F 搜索，拖动空白处平移，双指捏合缩放，按 Esc 退出画布全屏。'],
+    ['如何读图','绿色表示有改动，橙色虚线表示可能的运行时版本分派，点线表示文件引用。动态调用、依赖注入和同名方法可能导致遗漏或误判。文件列表保留所有变更。']
+  ];
+  dialog(tr('使用 BranchTrace'),sections.map(([title,text])=>`<h3>${title}</h3><p>${text}</p>`).join(''));
 }
 function pluginList() {
-  dialog('语言插件',`<p>仅加载随应用分发的插件。未匹配插件的改动仍可查看文件差异。</p>
+  dialog(tr('语言插件'),`<p>${tr('仅加载随应用分发的插件。未匹配插件的改动仍可查看文件差异。')}</p>
     ${S.plugins.map(p=>`<div class="plugin"><b>${h(p.name)}</b><code>${h(p.extensions.map(e=>'.'+e).join('  '))}</code><span class="spacer"></span>${icon('check')}</div>`).join('')}
-    <p>开发者可在源码的 Web/plugins 目录注册新语言，重新构建后生效。详见 PLUGINS.md。</p>`);
+    <p>${tr('开发者可在源码的 Web/plugins 目录注册新语言，重新构建后生效。详见 PLUGINS.md。')}</p>`);
 }
 function action(act,el) {
   if (S.busy) return;
   if ($('#modal').open) $('#modal').close();
+  if (['method','methods','dismiss','track'].includes(act)) return inspectAction(act,el);
+  hideInspector();
   const id=el?.dataset.id, i=Number(el?.dataset.index);
   switch(act) {
-    case 'home': welcome(); break;
+    case 'language': language=language==='en'?'zh':'en'; send('language',{value:language}); localize(); break;
+    case 'home': setFull(false); welcome(); break;
     case 'choose': send('choose'); break;
     case 'recent': send('recent',{index:i}); break;
     case 'clear': send('clear'); break;
@@ -231,16 +260,26 @@ function action(act,el) {
     case 'plugins': pluginList(); break;
     case 'base': if(!S.demo) bases(); break;
     case 'ref': refresh(S.data.refs[i]); break;
-    case 'warnings': dialog('分析提示', S.warnings.map(w=>`<p>${h(w)}</p>`).join('')); break;
+    case 'warnings': analysisNotes(); break;
     case 'search': if(!$('#desk').hidden){ $('#search').focus(); $('#search').select(); } break;
-    case 'entries': case 'files': S.mode=act; sidebar(); break;
-    case 'entry': chooseEntry(id); break;
-    case 'node': goNode(id); break;
+    case 'entries': case 'files': S.mode=act; sidebar(); $('#items .current')?.scrollIntoView({block:'nearest'}); break;
+    case 'full': setFull(!S.full); break;
+    case 'drawer': toggleDrawer(); break;
+    case 'entry':
+      if (S.index.get(id)?.kind==='file' && !S.out.has(id)) chooseFile(S.index.get(id).path);
+      else chooseEntry(id); break;
+    case 'node':
+      goNode(id);
+      if(S.full) toggleDrawer(true);
+      if (el?.classList.contains('node')) inspectNode();
+      break;
     case 'file': {
-      const f=S.changed[i], n=S.graph.nodes.find(n=>n.path===f.path&&n.changed);
-      if(n) goNode(n.id,true);
+      chooseFile(S.changed[i].path);
       break;
     }
+    case 'unwatch': case 'watch': case 'watches': case 'step': watchAction(act,i); break;
+    case 'callers': showCallers(); break;
+    case 'caller': jumpLine(id,Number(el.dataset.line)); break;
     case 'plus': zoom(1.15); break;
     case 'minus': zoom(1/1.15); break;
     case 'fit': fitGraph(); break;
@@ -253,7 +292,7 @@ function action(act,el) {
     case 'copy': {
       const n=S.index.get(S.selected);
       send('copy',{value:n.path+(S.tab==='file'?'':':'+n.line)});
-      toast('已复制路径');
+      toast(tr('已复制路径'));
       break;
     }
   }
@@ -269,6 +308,8 @@ document.addEventListener('click', e=>{
   }
 });
 document.addEventListener('change',e=>{
+  if (e.target.id==='fileEntry') chooseFile(S.scope.path,S.scope.method,e.target.value);
+  if (e.target.id==='fileMethod') chooseFile(S.scope.path,e.target.value,S.active);
   if (e.target.id==='working') {
     refresh(S.data.base,e.target.checked);
     e.target.checked=S.data.includeWorking;
@@ -276,16 +317,61 @@ document.addEventListener('change',e=>{
 });
 $('#magnifier').innerHTML=icon('search',15);
 $('#search').oninput=sidebar;
+let transfer;
 window.hostEvent=(event,payload)=>{
   switch(event) {
-    case 'init': S.recent=payload.recent; recentList(); startEngine(payload.engine); break;
+    case 'init': language = payload.language==='zh'?'zh':'en'; S.recent=payload.recent; localize(); startEngine(payload.engine); break;
     case 'recent': S.recent=payload; recentList(); break;
-    case 'loading': busy('正在读取 Git 差异…');break;
+    case 'loading': hideInspector(); transfer=null; $('#modal').close(); busy(tr('正在读取 Git 差异…'));break;
+    case 'snapshotStart': transfer=payload; transfer.files=[]; break;
+    case 'snapshotChunk': transfer.files.push(...payload); break;
+    case 'snapshotEnd': { const batch=transfer; transfer=null; analyze(batch); break; }
     case 'snapshot': analyze(payload);break;
-    case 'error': failure(payload); break;
+    case 'fullscreenExit': setFull(false,false);break;
+    case 'error': transfer=null; failure(payload); break;
     default: action(event);
   }
 };
-welcome();
-busy('正在加载语言插件…');
+localize();
+busy(tr('正在加载语言插件…'));
 send('ready');
+
+function localize() {
+  document.documentElement.lang = language==='zh'?'zh-CN':'en';
+  $('#search').placeholder=tr('搜索接口、函数、文件');
+  $('#split').title=tr('拖动调整宽度');
+  zoomControls();
+  if ($('#desk').hidden) { welcome(); return; }
+  const offset=$('.codearea')?.scrollTop || 0;
+  toolbar();
+  sidebar();
+  graphChrome();
+  markGraph();
+  scene.querySelectorAll('.node').forEach(card=>{
+    const n=S.index.get(card.dataset.id);
+    if (n?.kind==='file' && !dir(n.path)) card.querySelector('.node-sub .clip').textContent=tr('根目录');
+  });
+  scene.querySelectorAll('.edge-name').forEach(label=>{
+    label.textContent=edgeDescription(label.classList.contains('dispatch')?'dispatch':'pipeline');
+  });
+  detail(page);
+  if ($('.codearea')) $('.codearea').scrollTop=offset;
+}
+function analysisNotes() {
+  const reasons = {
+    size:lang('Over the 4 MiB file limit','超过单文件 4 MiB 上限'),
+    link:lang('Symbolic link','符号链接'),
+    io:lang('File unavailable','文件不可读'),
+    encoding:lang('Binary or non-UTF-8','二进制或非 UTF-8 文本'),
+    patch:lang('Patch limit','补丁超限')
+  };
+  const skipped=S.data.skipped||[];
+  const list=changed=>{
+    const lines=skipped.filter(f=>f.changed===changed);
+    if (!lines.length) return '';
+    const title=changed?tr('变更文件'):lang('Unchanged context files','未改动的上下文文件');
+    return `<h3>${title} (${lines.length})</h3>`+lines.map(f=>`<p class="file-note"><code>${h(f.path)}</code>
+      <br>${h(reasons[f.reason]||f.reason)} ${f.bytes!=null?' · '+Math.ceil(f.bytes/1024)+' KiB':''}</p>`).join('');
+  };
+  dialog(tr('分析提示'),S.warnings.map(w=>`<p>${h(diagnostic(w))}</p>`).join('')+list(true)+list(false));
+}
