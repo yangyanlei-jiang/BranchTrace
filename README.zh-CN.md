@@ -19,6 +19,17 @@
 
 **首次打开**时，macOS 可能提示无法验证开发者。安装包采用临时签名，未经 Apple 公证。可运行 `shasum -a 256 ~/Downloads/BranchTrace-macOS.dmg`，与[对应版本](https://github.com/yangyanlei-jiang/BranchTrace/releases)的 `SHA256SUMS` 核对。仅在确认来源可信后，按 [Apple 官方指引](https://support.apple.com/zh-cn/102445) 前往「系统设置 → 隐私与安全性」选择「仍要打开」。
 
+### 使用 Homebrew 安装
+
+已安装 [Homebrew](https://brew.sh/zh-cn/) 的用户可以将本仓库添加为软件源，然后安装应用。
+
+```sh
+brew tap yangyanlei-jiang/branchtrace https://github.com/yangyanlei-jiang/BranchTrace.git
+brew install --cask yangyanlei-jiang/branchtrace/branchtrace
+```
+
+更新时先运行 `brew update`，再运行 `brew upgrade --cask yangyanlei-jiang/branchtrace/branchtrace`。首次打开时也请参考上方说明。
+
 ### 从源码构建
 
 先安装 Xcode 或 Xcode 命令行工具，然后执行
@@ -30,7 +41,7 @@ cd BranchTrace
 open build/BranchTrace.app
 ```
 
-构建后运行 `./package.sh`，脚本会验证两个安装包中的应用，并在 `build/` 生成 DMG、ZIP 和 `SHA256SUMS`。推送与 [Info.plist](Resources/Info.plist) 中版本号一致的标签（如 `v0.1.1`）会触发[自动发布流程](.github/workflows/release.yml)。
+构建后运行 `./package.sh`，脚本会验证两个安装包中的应用，并在 `build/` 生成 DMG、ZIP 和 `SHA256SUMS`。推送与 [Info.plist](Resources/Info.plist) 中版本号一致的标签（如 `v0.1.1`）会触发[自动发布流程](.github/workflows/release.yml)。在 Actions 页面点击 **Run workflow** 只会验证打包，不会发布。发布后，用新版本的 `SHA256SUMS` 更新 [Homebrew 配置](Casks/branchtrace.rb) 中的版本号和 ZIP 校验值。
 
 ## 查看一条链路
 

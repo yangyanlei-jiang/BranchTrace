@@ -19,6 +19,17 @@ BranchTrace runs on **macOS 13 or later** on both **Apple Silicon and Intel**. T
 
 **First launch** — Release builds are ad hoc signed and have not been notarized by Apple. If macOS cannot verify the developer, first check the download with `shasum -a 256 ~/Downloads/BranchTrace-macOS.dmg` against the [checksums for the same release](https://github.com/yangyanlei-jiang/BranchTrace/releases). Only if you trust the download, follow [Apple’s instructions](https://support.apple.com/en-us/102445) under **System Settings → Privacy & Security → Open Anyway**.
 
+### Install with Homebrew
+
+If you use [Homebrew](https://brew.sh/), add this repository as a tap and install the cask.
+
+```sh
+brew tap yangyanlei-jiang/branchtrace https://github.com/yangyanlei-jiang/BranchTrace.git
+brew install --cask yangyanlei-jiang/branchtrace/branchtrace
+```
+
+To update, run `brew update` and then `brew upgrade --cask yangyanlei-jiang/branchtrace/branchtrace`. The same first-launch guidance applies.
+
 ### Build from source
 
 Install Xcode or the Xcode Command Line Tools, then run
@@ -30,7 +41,7 @@ cd BranchTrace
 open build/BranchTrace.app
 ```
 
-To package the build, run `./package.sh`. It verifies the app inside both archives and writes the DMG, ZIP and `SHA256SUMS` to `build/`. Pushing a tag such as `v0.1.1` that matches the app version in [Info.plist](Resources/Info.plist) starts the [release workflow](.github/workflows/release.yml).
+To package the build, run `./package.sh`. It verifies the app inside both archives and writes the DMG, ZIP and `SHA256SUMS` to `build/`. Pushing a tag such as `v0.1.1` that matches the app version in [Info.plist](Resources/Info.plist) starts the [release workflow](.github/workflows/release.yml). Use **Run workflow** on the Actions page to check packaging without publishing. After publishing, update the version and ZIP checksum in the [Homebrew cask](Casks/branchtrace.rb) using the new release’s `SHA256SUMS`.
 
 ## Explore a change
 
