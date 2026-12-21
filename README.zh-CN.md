@@ -2,7 +2,7 @@
 
 [English](README.md) · **简体中文**
 
-**[下载 macOS 安装包（DMG）](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-macOS.dmg)** · **[下载 Windows x64 版](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-Windows-x64.zip)** · [macOS ZIP](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-macOS.zip) · [SHA-256 校验值](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/SHA256SUMS) · [全部版本](https://github.com/yangyanlei-jiang/BranchTrace/releases)
+**[下载 macOS 安装包（DMG）](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-Install-macOS.dmg)** · **[下载 Windows x64 版](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-Windows-x64.zip)** · [macOS ZIP](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-macOS.zip) · [ZIP 校验值](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/SHA256SUMS) · [全部版本](https://github.com/yangyanlei-jiang/BranchTrace/releases)
 
 **从接口出发，沿着调用链查看当前 Git 分支的改动。** BranchTrace 是一款在 macOS 和 Windows 上本地运行的代码审查工具。
 
@@ -14,10 +14,10 @@
 
 支持 **macOS 13 及以上版本**，一个安装包兼容 **Apple Silicon 和 Intel**。分析本地仓库需要系统 Git。如果 `/usr/bin/git --version` 执行失败，请运行 `xcode-select --install` 并按提示完成安装。
 
-1. 打开 [DMG 安装包](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-macOS.dmg)，把 **BranchTrace** 拖到「应用程序」，然后推出磁盘映像。也可以下载 [ZIP 压缩包](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-macOS.zip)，解压后把 **BranchTrace.app** 移入「应用程序」。
+1. 打开 [DMG 安装包](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-Install-macOS.dmg)，把左侧的 **BranchTrace** 拖到右侧的「应用程序」文件夹，等复制完成后再推出磁盘映像。也可以下载 [ZIP 压缩包](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-macOS.zip)，解压后把 **BranchTrace.app** 移入「应用程序」。
 2. 从「应用程序」打开 BranchTrace，点击 **Try example** 体验示例，或将本地 Git 项目拖入窗口。界面默认英文，点击地球图标可切换为简体中文，应用会记住选择。
 
-**首次打开**时，macOS 可能提示无法验证开发者。安装包采用临时签名，未经 Apple 公证。可运行 `shasum -a 256 ~/Downloads/BranchTrace-macOS.dmg`，与[对应版本](https://github.com/yangyanlei-jiang/BranchTrace/releases)的 `SHA256SUMS` 核对。仅在确认来源可信后，按 [Apple 官方指引](https://support.apple.com/zh-cn/102445) 前往「系统设置 → 隐私与安全性」选择「仍要打开」。
+**首次打开**时，macOS 可能提示无法验证开发者。应用采用临时签名，未经 Apple 公证。运行 `shasum -a 256 ~/Downloads/BranchTrace-Install-macOS.dmg`，与 [DMG 校验值](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-Install-macOS.dmg.sha256) 核对。如果从「应用程序」启动时被拦截，请先关闭提示。仅在确认来源可信后，前往「系统设置 → 隐私与安全性」，找到 BranchTrace，选择「仍要打开」并确认。详见 [Apple 官方指引](https://support.apple.com/zh-cn/102445)。
 
 ### 使用 Homebrew 安装
 
@@ -41,7 +41,7 @@ cd BranchTrace
 open build/BranchTrace.app
 ```
 
-构建后运行 `./package.sh`，脚本会验证两个安装包中的应用，并在 `build/` 生成 DMG、ZIP 和 `SHA256SUMS`。推送与 [Info.plist](Resources/Info.plist) 和 [Windows 项目](Windows/BranchTrace.csproj) 版本号一致的标签（如 `v0.1.3`）会触发[自动发布流程](.github/workflows/release.yml)。在 Actions 页面点击 **Run workflow** 只会验证打包，不会发布。发布后，用新版本的 `SHA256SUMS` 更新 [Homebrew 配置](Casks/branchtrace.rb) 中的版本号和 ZIP 校验值。
+打包需要 Python 3.11 或更高版本和 pip。构建后运行 `./package.sh`，脚本会在临时目录下载[固定版本的打包工具](Tools/installer-requirements.txt)，创建拖拽安装窗口，验证两个安装包中的应用，并在 `build/` 生成 DMG、ZIP 和 `SHA256SUMS`。推送与 [Info.plist](Resources/Info.plist) 和 [Windows 项目](Windows/BranchTrace.csproj) 版本号一致的标签（如 `v0.1.3`）会触发[自动发布流程](.github/workflows/release.yml)。在 Actions 页面点击 **Run workflow** 只会验证打包，不会发布。发布后，用新版本的 `SHA256SUMS` 更新 [Homebrew 配置](Casks/branchtrace.rb) 中的版本号和 ZIP 校验值。
 
 ## 在 Windows 上安装
 

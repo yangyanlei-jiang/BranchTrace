@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-**[Download for macOS (.dmg)](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-macOS.dmg)** · **[Download for Windows x64](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-Windows-x64.zip)** · [macOS ZIP](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-macOS.zip) · [SHA-256](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/SHA256SUMS) · [All releases](https://github.com/yangyanlei-jiang/BranchTrace/releases)
+**[Download for macOS (.dmg)](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-Install-macOS.dmg)** · **[Download for Windows x64](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-Windows-x64.zip)** · [macOS ZIP](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-macOS.zip) · [ZIP checksums](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/SHA256SUMS) · [All releases](https://github.com/yangyanlei-jiang/BranchTrace/releases)
 
 **Review Git changes by following calls from an API endpoint.** BranchTrace is a local macOS and Windows app that maps the changes on your current branch to the functions and methods they affect.
 
@@ -14,10 +14,10 @@ Suppose an order endpoint stays the same, but a branch changes both coupon disco
 
 BranchTrace runs on **macOS 13 or later** on both **Apple Silicon and Intel**. To analyze local repositories it uses Apple’s Git. If `/usr/bin/git --version` fails, run `xcode-select --install` and finish the installation.
 
-1. Open the [DMG](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-macOS.dmg) and drag **BranchTrace** to **Applications**. Eject the disk image. If you prefer the [ZIP](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-macOS.zip), unzip it and move **BranchTrace.app** to **Applications**.
+1. Open the [DMG](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-Install-macOS.dmg) and drag **BranchTrace** on the left onto **Applications** on the right. Wait for the copy to finish, then eject the disk image. If you prefer the [ZIP](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-macOS.zip), unzip it and move **BranchTrace.app** to **Applications**.
 2. Open BranchTrace from **Applications**. Choose **Try example** or drop a local Git project into the window. The app starts in English. Use the globe button to switch to Simplified Chinese. It remembers your choice.
 
-**First launch** — Release builds are ad hoc signed and have not been notarized by Apple. If macOS cannot verify the developer, first check the download with `shasum -a 256 ~/Downloads/BranchTrace-macOS.dmg` against the [checksums for the same release](https://github.com/yangyanlei-jiang/BranchTrace/releases). Only if you trust the download, follow [Apple’s instructions](https://support.apple.com/en-us/102445) under **System Settings → Privacy & Security → Open Anyway**.
+**First launch** — The app is ad hoc signed and has not been notarized by Apple. Compare `shasum -a 256 ~/Downloads/BranchTrace-Install-macOS.dmg` with the [DMG checksum](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-Install-macOS.dmg.sha256). If macOS blocks the first launch from Applications, dismiss the alert. Only if you trust the download, open **System Settings → Privacy & Security**, choose **Open Anyway** for BranchTrace and confirm. [Apple’s first-launch guide](https://support.apple.com/en-us/102445)
 
 ### Install with Homebrew
 
@@ -41,7 +41,7 @@ cd BranchTrace
 open build/BranchTrace.app
 ```
 
-To package the build, run `./package.sh`. It verifies the app inside both archives and writes the DMG, ZIP and `SHA256SUMS` to `build/`. Pushing a tag such as `v0.1.3` matching both [Info.plist](Resources/Info.plist) and the [Windows project](Windows/BranchTrace.csproj) starts the [release workflow](.github/workflows/release.yml). Use **Run workflow** on the Actions page to check packaging without publishing. After publishing, update the version and ZIP checksum in the [Homebrew cask](Casks/branchtrace.rb) using the new release’s `SHA256SUMS`.
+Packaging requires Python 3.11+ and pip. Run `./package.sh` to fetch [pinned packaging tools](Tools/installer-requirements.txt) into a temporary folder and create the drag-to-Applications installer. It verifies the app inside both archives and writes the DMG, ZIP and `SHA256SUMS` to `build/`. Pushing a tag such as `v0.1.3` matching both [Info.plist](Resources/Info.plist) and the [Windows project](Windows/BranchTrace.csproj) starts the [release workflow](.github/workflows/release.yml). Use **Run workflow** on the Actions page to check packaging without publishing. After publishing, update the version and ZIP checksum in the [Homebrew cask](Casks/branchtrace.rb) using the new release’s `SHA256SUMS`.
 
 ## Install on Windows
 

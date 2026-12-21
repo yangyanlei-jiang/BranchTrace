@@ -34,7 +34,10 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: macos
-          path: build/BranchTrace-macOS.*
+          path: |
+            build/BranchTrace-Install-macOS.dmg
+            build/BranchTrace-Install-macOS.dmg.sha256
+            build/BranchTrace-macOS.zip
           if-no-files-found: error
           retention-days: 1
 
@@ -89,7 +92,8 @@ jobs:
         run: |
           set -euo pipefail
           cd build
-          files=(BranchTrace-macOS.dmg BranchTrace-macOS.zip BranchTrace-Windows-x64.zip)
+          files=(BranchTrace-Install-macOS.dmg BranchTrace-macOS.zip BranchTrace-Windows-x64.zip)
+          sha256sum -c BranchTrace-Install-macOS.dmg.sha256
           sha256sum "${files[@]}" > SHA256SUMS
           sha256sum -c SHA256SUMS
           notes="../docs/releases/$GITHUB_REF_NAME.md"
@@ -99,4 +103,4 @@ jobs:
           fi
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             --verify-tag --title "BranchTrace $GITHUB_REF_NAME · macOS & Windows" "${args[@]}" \
-            "${files[@]}" SHA256SUMS
+            "${files[@]}" BranchTrace-Install-macOS.dmg.sha256 SHA256SUMS

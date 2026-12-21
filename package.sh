@@ -35,18 +35,48 @@ cleanup_package() {
 }
 trap cleanup_package EXIT
 
-mkdir -p "$scratch/image" "$scratch/mount"
-ditto --norsrc --noextattr "$app" "$scratch/image/BranchTrace.app"
-ln -s /Applications "$scratch/image/Applications"
-dmg=BranchTrace-macOS.dmg
+# Generate a Finder icon view without scripting or reconfiguring Finder.
+python="${PYTHON:-}"
+if [[ -z "$python" ]]; then
+  for candidate in python3 python3.13 python3.12 python3.11 python3.14; do
+    if "$candidate" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
+      python="$candidate"
+      break
+    fi
+  done
+fi
+if [[ -z "$python" ]]; then
+  echo "Packaging requires Python 3.11+ with pip. Set PYTHON to its path." >&2
+  exit 1
+fi
+"$python" -m pip --isolated --disable-pip-version-check install --no-cache-dir \
+  --only-binary=:all: --require-hashes --target "$scratch/python" -r Tools/installer-requirements.txt
+export PYTHONPATH="$scratch/python"
+mkdir -p "$scratch/mount"
+xcrun swift -module-cache-path "${CLANG_MODULE_CACHE_PATH:-$scratch/cache}" Tools/InstallerBackground.swift "$scratch"
+dmg=BranchTrace-Install-macOS.dmg
 zip=BranchTrace-macOS.zip
-hdiutil create -volname "BranchTrace $version" -fs HFS+ -format UDZO \
-  -srcfolder "$scratch/image" "$scratch/$dmg"
+"$python" -m dmgbuild -s Tools/Installer.py -D "app=$app" \
+  -D "background=$scratch/Install.png" "Install BranchTrace" "$scratch/$dmg"
 hdiutil verify "$scratch/$dmg"
 hdiutil attach -readonly -noautoopen -mountpoint "$scratch/mount" "$scratch/$dmg"
 mounted=1
 [[ "$(readlink "$scratch/mount/Applications")" == /Applications ]]
+[[ -s "$scratch/mount/.background.tiff" ]]
+"$python" - "$scratch/mount/.DS_Store" <<'PY'
+import sys
+from ds_store import DSStore
+with DSStore.open(sys.argv[1], 'r') as layout:
+    left = layout["BranchTrace.app"]["Iloc"]
+    right = layout["Applications"]["Iloc"]
+    view = layout["."]["icvp"]
+    if (left != (156, 170) or right != (504, 170) or view["backgroundType"] != 2
+            or not view["backgroundImageAlias"] or view["arrangeBy"] != "none"):
+        sys.exit("Unexpected Finder installation layout")
+    print("Finder layout verified:", left, "→", right)
+PY
 verify_app "$scratch/mount/BranchTrace.app"
+diff -qr "$app" "$scratch/mount/BranchTrace.app"
 hdiutil detach "$scratch/mount"
 mounted=0
 
@@ -55,8 +85,10 @@ ditto -x -k "$scratch/$zip" "$scratch/extracted"
 verify_app "$scratch/extracted/BranchTrace.app"
 (
   cd "$scratch"
-  shasum -a 256 "$dmg" "$zip" > SHA256SUMS
+  shasum -a 256 "$dmg" > "$dmg.sha256"
+  cp "$dmg.sha256" SHA256SUMS
+  shasum -a 256 "$zip" >> SHA256SUMS
   shasum -a 256 -c SHA256SUMS
-  mv "$dmg" "$zip" SHA256SUMS "$out/"
+  mv "$dmg" "$dmg.sha256" "$zip" SHA256SUMS "$out/"
 )
 printf 'Packaged BranchTrace %s in %s\n' "$version" "$out"
