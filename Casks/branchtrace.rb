@@ -1,6 +1,6 @@
 cask "branchtrace" do
-  version "0.1.2"
-  sha256 "1e541760860f56b51b9a93c4a31d9b4abd0cf6b8a4b010f30b83bf541bb18944"
+  version "0.1.3"
+  sha256 "136a2c2c22318787e91ef22fdc275cce4f02b6a0b35b76a3f6f793188d67e54a"
 
   url "https://github.com/yangyanlei-jiang/BranchTrace/releases/download/v#{version}/BranchTrace-macOS.zip"
   name "BranchTrace"
