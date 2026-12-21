@@ -21,6 +21,7 @@ const english = {
   '正在追溯调用链…':'Tracing calls…','分析超过 25 秒。':'Analysis timed out after 25 seconds.',
   '起始页 ⌘0':'Home ⌘0','示例仓库':'Example repository','示例':'Demo','当前分支':'Current branch',
   '切换项目':'Switch project','新增项目':'Add project',
+  '改动最多的接口':'Endpoint with the most changes',
   '比较基准':'Base','包括暂存、未暂存及未跟踪文件的最终内容':'Include staged, unstaged and untracked changes',
   '包含工作区':'Working tree','刷新分析 ⌘R':'Refresh ⌘R','打开其他仓库 ⌘O':'Open repository ⌘O',
   '个已加载':'loaded','本地分析完成':'Analyzed locally','共同祖先 → 左侧提交':'Merge base → Left commit',

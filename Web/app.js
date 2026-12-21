@@ -131,7 +131,11 @@ function display({data,demo,exampleNode},graph) {
   }
   S.entries = graph.entries.map(id=>S.index.get(id));
   const weight = n => n.route ? 0 : S.out.has(n.id) ? 1 : 2;
-  S.entries.sort((a,b)=>weight(a)-weight(b) || (demo ? Number(b.route==='POST /api/orders')-Number(a.route==='POST /api/orders') : 0));
+  S.entries.sort((a,b)=>{
+    if (!a.impact || !b.impact) return weight(a)-weight(b);
+    const x=a.impact, y=b.impact;
+    return (y.additions+y.deletions)-(x.additions+x.deletions) || y.methods-x.methods || y.changes-x.changes;
+  });
   S.warnings = [...new Set([...data.warnings,...graph.warnings])];
   S.noticeCount=S.warnings.length+(data.skipped||[]).length;
   if (!preserve || data.focusPath) { S.active=null; S.mode='entries'; $('#search').value=''; }
@@ -279,9 +283,17 @@ function sidebar() {
   const q = $('#search').value.trim().toLowerCase();
   const matches = (n) => [n.path,n.name,n.route,n.owner].some(x=>x?.toLowerCase().includes(q));
   const group = (title,html) => html ? `<h4>${title}</h4>${html}` : '';
-  const nodeRow = (n,act) => `<button class="item ${(act==='entry'?S.active:S.selected)===n.id?'current':''}" data-act="${act}" data-id="${h(n.id)}" title="${h(nodeTitle(n)+' · '+n.path)}">
-    <strong>${n.route?routeLabel(n):icon(glyph(n),15)+`<span class="clip">${h(nodeTitle(n))}</span>`}</strong>
-    <small class="clip">${h(n.kind==='file'?dir(n.path)||tr('仓库根目录'):leaf(n.path)+' : '+n.line)}</small></button>`;
+  const nodeRow = (n,act) => {
+    const impact=act==='entry' && n.impact;
+    const top=impact && n===S.entries[0];
+    const description=impact ? ' · '+amount(impact.additions+impact.deletions,'changed line','行改动')+
+      ' · '+amount(impact.methods,'changed method','个改动方法') : '';
+    const location=n.kind==='file'?dir(n.path)||tr('仓库根目录'):leaf(n.path)+' : '+n.line;
+    return `<button class="item ${(act==='entry'?S.active:S.selected)===n.id?'current':''}" data-act="${act}" data-id="${h(n.id)}" title="${h(nodeTitle(n)+' · '+n.path+description)}">
+      <strong>${n.route?routeLabel(n):icon(glyph(n),15)+`<span class="clip">${h(nodeTitle(n))}</span>`}
+        ${top?`<span class="crown" role="img" aria-label="${tr('改动最多的接口')}" title="${tr('改动最多的接口')}">${icon('crown',16)}</span>`:''}</strong>
+      <small class="item-meta"><span class="clip">${h(location)}</span>${impact?stats(impact):''}</small></button>`;
+  };
   const filtered = S.entries.filter(matches);
   const entries = filtered.slice(0,1000);
   const result = byEntry ? [

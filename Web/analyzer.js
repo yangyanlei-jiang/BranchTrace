@@ -515,6 +515,25 @@
     return { forward, reverse };
   }
 
+  // Count each changed node once per endpoint, including shared callees and
+  // recursive calls. This runs in the worker, before the graph's display cap.
+  function endpointImpact(root, forward, keep) {
+    const seen = new Set([root]);
+    const impact = { additions: 0, deletions: 0, methods: 0, changes: 0 };
+    for (const node of seen) {
+      if (node.changed) {
+        impact.additions += node.additions;
+        impact.deletions += node.deletions;
+        impact.changes++;
+        if (node.kind === 'function' || node.kind === 'method' || node.kind === 'controller') impact.methods++;
+      }
+      for (const next of forward.get(node)?.keys() || []) {
+        if (keep.has(next) && !next.contextOnly) seen.add(next);
+      }
+    }
+    return impact;
+  }
+
   function trace(project, warnings) {
     const { forward, reverse } = connect(project, warnings);
     const routes = new Set(), keep = new Set(), endpoints = [];
@@ -549,6 +568,7 @@
     const nodes = [...keep], edges = [], entries = [], reached = new Set();
     const visit = root => {
       if (reached.has(root)) return;
+      if (root.route) root.impact = endpointImpact(root, forward, keep);
       entries.push(root.id);
       const queue = [root];
       reached.add(root);
