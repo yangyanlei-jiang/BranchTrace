@@ -45,7 +45,7 @@ To package the build, run `./package.sh`. It verifies the app inside both archiv
 
 ## Explore a change
 
-1. **Open a repository.** Click **Try example**, press `⌘O`, or drop a trusted project folder or file onto the window. BranchTrace finds the Git root and focuses a dropped file if it changed.
+1. **Open a repository.** Click **Try example**, press `⌘O`, or drop a trusted project folder or file onto the window. BranchTrace finds the Git root and focuses a dropped file if it changed. Click the project name in the toolbar to switch to a recent repository or choose **Add project**. Press Escape to keep the current graph.
 2. **Choose a base.** Click the name to the right of your current branch. Select a local branch or an existing remote-tracking branch. BranchTrace compares from the common ancestor and leaves your current branch checked out.
 3. **Set the scope.** With **Working tree** enabled, the comparison includes the combined result of commits, staged changes, unstaged edits and untracked files. Turn it off to stop at `HEAD`.
 4. **Find an entry point.** Select one under **Traces** or press `⌘F` to search for a route, function or file. Drag the canvas to pan and use the zoom controls to change the scale.
@@ -67,7 +67,19 @@ BranchTrace checks the default branch of `origin` and common main branch names. 
 
 ## Language plugins
 
-The app includes plugins for **PHP / Laravel, JavaScript, TypeScript and Vue**. The Vue plugin reads both `<script>` and `<script setup>`. Open **Plugins** to see which plugins loaded. You can still inspect file diffs for text files without a matching plugin.
+Open **Plugins** to check the seven bundled analyzers. They read source text locally, so you do not need to install a runtime for each language. Other text files still have a diff view.
+
+| Language | What BranchTrace can follow |
+| --- | --- |
+| Java (`.java`) | Spring MVC and JAX-RS endpoints, calls through typed fields and parameters, and a single identifiable interface implementation |
+| Go (`.go`) | `net/http`, Gin and Echo route registrations, receiver methods, package imports and aliases |
+| Python (`.py`) | FastAPI and Flask decorators, Django `path` and `re_path`, async functions, class methods and explicit imports |
+| PHP / Laravel | Route groups, controllers, service methods and common pipeline patterns |
+| JavaScript | Functions, router calls and local module imports |
+| TypeScript | Typed methods, decorators and local module imports |
+| Vue | JavaScript and TypeScript in `<script>` and `<script setup>` |
+
+BranchTrace follows simple assignments, parameter passing and return values. It may skip dynamic route paths, runtime dependency injection, ambiguous overloads or complex destructuring.
 
 To add a language, place a plugin in [Web/plugins](Web/plugins), register its file extensions, define how to find symbols and references, and rebuild the app. The [plugin guide](PLUGINS.md) includes a working example and an API reference in Chinese.
 

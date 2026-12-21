@@ -50,12 +50,13 @@
       const raw = pattern.exec(source)[0];
       let end = pattern.lastIndex, literal, skip = /^\s/.test(raw);
       const next = source[end];
-      if ((raw === '/' && next === '/') ||
+      if ((raw === '/' && next === '/' && lang !== 'python') ||
+          (raw === '#' && lang === 'python') ||
           (raw === '#' && lang === 'php' && next !== '[')) {
         end = source.indexOf('\n', end);
         if (end < 0) end = source.length;
         skip = true;
-      } else if (raw === '/' && next === '*') {
+      } else if (raw === '/' && next === '*' && lang !== 'python') {
         end = source.indexOf('*/', end + 1);
         end = end < 0 ? source.length : end + 2;
         skip = true;
@@ -69,10 +70,12 @@
           else if (ch === '/' && !inClass) break;
         }
       } else if (raw === '"' || raw === "'" || raw === '\x60') {
-        const quote = raw;
+        const multi = lang === 'python' || (lang === 'java' && raw === '"');
+        const quote = multi && source.startsWith(raw.repeat(3), index) ? raw.repeat(3) : raw;
+        const verbatim = lang === 'go' && raw === '\x60';
         end = index + quote.length;
         while (end < source.length && !source.startsWith(quote, end)) {
-          if (source[end] === '\\') end++;
+          if (!verbatim && source[end] === '\\') end++;
           end++;
         }
         literal = source.slice(index + quote.length, Math.min(end, index + 500));
@@ -91,9 +94,11 @@
           tokens[start].mate = i;
         }
       }
+      const firstLine = line;
       for (; index < end; index++) {
         if (source[index] === '\n') line++;
       }
+      if (!skip && line > firstLine) tokens[tokens.length - 1].endLine = line;
     }
     return tokens;
   }
@@ -324,7 +329,8 @@
   // Plugin authors can either reuse script() or supply their own parser.
   function parse(project, file, source, warnings) {
     const context = {
-      path: file.path, source, root: file.root,
+      path: file.path, source, root: file.root, lex,
+      metadata: file.metadata = Object.create(null),
       symbol({ name, line, endLine, kind = 'function', owner, route, defaultExport }) {
         if (!name || !Number.isInteger(line) || line < 1 || !Number.isInteger(endLine) || endLine < line) {
           throw new TypeError('无效的符号范围');
@@ -456,11 +462,13 @@
 
   function connect(project, warnings) {
     const forward = new Map(), reverse = new Map(), grouped = new Map();
-    function link(from, to, kind, line) {
+    function link(from, to, kind, line, callName) {
       if (!to || from === to) return;
       if (!forward.has(from)) forward.set(from, new Map());
       if (forward.get(from).has(to)) return;
-      forward.get(from).set(to, { from: from.id, to: to.id, kind, line });
+      const edge = { from: from.id, to: to.id, kind, line };
+      if (callName && callName !== to.name) edge.callName = callName;
+      forward.get(from).set(to, edge);
       if (!reverse.has(to)) reverse.set(to, []);
       reverse.get(to).push(from);
     }
@@ -541,6 +549,46 @@
     return { nodes, edges, entries, warnings: [...warnings] };
   }
 
+  function sourceFile(path, plugin) {
+    return {
+      path, plugin, stem: stem(baseName(path)), family: plugin?.family || plugin?.id,
+      symbols: [], refs: [], local: new Map(), types: new Map(), imports: new Map(), dependencies: new Map()
+    };
+  }
+
+  // Use the same language parser on both revisions. Only carry the matched
+  // source span to the UI, never another copy of the repository or its AST.
+  function matchBase(project, file, input) {
+    if (!file.plugin || file.parseFailed || ['A', '?', 'D'].includes(input.status) ||
+        !file.symbols.some(node => node.changed && node.kind !== 'route')) return;
+    const diff = globalThis.branchTraceReverse?.(input);
+    if (!diff) return;
+    const base = sourceFile(input.oldPath || file.path, file.plugin);
+    base.root = makeNode(base, baseName(base.path), 'file', 1, diff.old.length, 'file');
+    const warnings = new Set();
+    parse(project, base, diff.old.join('\n'), warnings);
+    if (warnings.size || base.parseFailed) return;
+    const key = node => symbolKey(file, (node.owner || '') + '#' + node.name);
+    const prior = new Map(), overloads = new Map(), current = new Map();
+    for (const node of base.symbols) {
+      if (node.kind === 'route') continue;
+      unique(prior, key(node), node);
+      if (node.arity != null) unique(overloads, key(node) + '/' + node.arity, node);
+    }
+    for (const node of file.symbols) if (node.kind !== 'route') unique(current, key(node), node);
+    for (const node of file.symbols) {
+      if (!node.changed || node.kind === 'route') continue;
+      const id = key(node);
+      let old = prior.get(id);
+      if (old === null || current.get(id) === null) {
+        if (node.arity == null) continue;
+        old = overloads.get(id + '/' + node.arity);
+      }
+      if (old) node.baseRange = [old.line, old.endLine];
+      else if (old !== null && diff.inserted.has(node.line)) node.baseRange = [];
+    }
+  }
+
   function analyzeTrace(snapshot) {
     const project = { paths: new Map(), modules: new Map(), functions: new Map(), members: new Map() };
     const warnings = new Set();
@@ -549,10 +597,7 @@
       const extension = path.includes('.') ? path.slice(path.lastIndexOf('.') + 1).toLowerCase() : '';
       const plugin = byExtension.get(extension);
       if (!input.changed && !plugin) continue;
-      const file = {
-        path, plugin, stem: stem(baseName(path)), family: plugin?.family || plugin?.id,
-        symbols: [], refs: [], local: new Map(), types: new Map(), imports: new Map(), dependencies: new Map()
-      };
+      const file = sourceFile(path, plugin);
       project.paths.set(path, file);
       if (plugin) unique(project.modules, stem(path), file);
     }
@@ -565,7 +610,10 @@
       file.root = makeNode(file, baseName(file.path), 'file', 1, lines, 'file');
       if (file.plugin && source) parse(project, file, source, warnings);
       file.symbols.sort((a, b) => a.line - b.line || b.endLine - a.endLine);
-      if (input.changed) attribute(file, input);
+      if (input.changed) {
+        attribute(file, input);
+        matchBase(project, file, input);
+      }
       indexSymbols(project, file);
     }
     return trace(project, warnings);

@@ -40,7 +40,7 @@ function renderScope() {
   const bar=$('#scopebar');
   bar.hidden=!scope;
   if (!scope) { bar.replaceChildren(); return; }
-  const description = node=>node.kind==='file' ? tr('方法外改动') : nodeTitle(node);
+  const description = node=>node.kind==='file' ? tr('方法外改动') : methodTitle(node);
   const label = node=>node.route||leaf(node.path)+' · '+description(node);
   const option = (n,title,on)=>`<option value="${h(n.id)}" ${on?'selected':''}>${h(title)}</option>`;
   const routeOptions=scope.roots.map(n=>option(n,label(n),n.id===S.active)).join('');
@@ -163,9 +163,11 @@ function layout(visible,layer) {
     const n = S.index.get(id);
     const x = camera.w/2+(j-(ids.length-1)/2)*horizontal, y=i*vertical;
     camera.points.set(id,{x,y});
-    cards.push(`<button type="button" class="node ${n.changed?'edited':''} ${n.route?'api':''}" data-act="node" data-id="${h(id)}" style="left:${x-nodeWidth/2}px;top:${y}px;width:${nodeWidth}px;height:${nodeHeight}px" title="${h(nodeTitle(n)+' · '+n.path+':'+n.line)}">
+    const handler = n.route && n.kind==='controller' ? methodTitle(n)+' · ' : '';
+    const subtitle = n.kind==='file' ? dir(n.path)||tr('根目录') : handler + leaf(n.path);
+    cards.push(`<button type="button" class="node ${n.changed?'edited':''} ${n.route?'api':''}" data-act="node" data-id="${h(id)}" style="left:${x-nodeWidth/2}px;top:${y}px;width:${nodeWidth}px;height:${nodeHeight}px" title="${h(nodeTitle(n)+' · '+handler+n.path+':'+n.line)}">
       <span class="node-title">${n.route?routeLabel(n):`<span class="node-icon">${icon(glyph(n),16)}</span><strong class="clip">${h(nodeTitle(n))}</strong>`}</span>
-      <span class="node-sub"><span class="clip">${h(n.kind==='file'?dir(n.path)||tr('根目录'):leaf(n.path))}</span>${n.changed?stats(n):`<span class="line">L${n.line}</span>`}</span>
+      <span class="node-sub"><span class="clip">${h(subtitle)}</span>${n.changed?stats(n):`<span class="line">L${n.line}</span>`}</span>
     </button>`);
   }));
   const wires=[];

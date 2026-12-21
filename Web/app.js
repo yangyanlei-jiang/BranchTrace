@@ -35,13 +35,14 @@ function welcome() {
         </div>
       </section>
     </div>
-    <footer><span>${icon('lock',14)}${tr('本地只读分析')}</span><span class="spacer"></span><button data-act="plugins">${icon('plug',14)}${tr('语言插件')}</button><span>v0.1.1</span></footer>`;
+    <footer><span>${icon('lock',14)}${tr('本地只读分析')}</span><span class="spacer"></span><button data-act="plugins">${icon('plug',14)}${tr('语言插件')}</button><span>${S.version ? "v"+h(S.version) : ""}</span></footer>`;
   recentList();
 }
 function recentList() {
-  $('#recent').innerHTML = S.recent.length ? `<div class="recent-head">${tr('最近打开')} <button data-act="clear">${tr('清空记录')}</button></div>${S.recent.map((p,i) => `<button class="recent-row" title="${h(p)}" data-act="recent" data-index="${i}">${icon('folder')}<strong class="clip">${h(leaf(p))}</strong><span class="clip">${h(dir(p))}</span>${icon('next',14)}</button>`).join('')}` : `<div class="compat">${icon('plug',15)} PHP / Laravel &nbsp;·&nbsp; JavaScript &nbsp;·&nbsp; TypeScript &nbsp;·&nbsp; Vue</div>`;
+  $('#recent').innerHTML = S.recent.length ? `<div class="recent-head">${tr('最近打开')} <button data-act="clear">${tr('清空记录')}</button></div>${S.recent.map((p,i) => `<button class="recent-row" title="${h(p)}" data-act="recent" data-index="${i}">${icon('folder')}<strong class="clip">${h(leaf(p))}</strong><span class="clip">${h(dir(p))}</span>${icon('next',14)}</button>`).join('')}` : `<div class="compat">${icon('plug',15)} <span>${S.plugins.map(p=>h(p.name)).join(' · ')}</span></div>`;
 }
 function busy(message='') {
+  if (message) closeProjects();
   S.busy = !!message;
   send('busy',{value:S.busy});
   $('#busy').hidden = !message;
@@ -66,6 +67,7 @@ function startEngine(source) {
   worker.onmessage = ({data}) => {
     if (data.plugins) {
       S.plugins = data.plugins;
+      if (!$('#home').hidden) recentList();
       send('extensions',{names:data.extensions});
       if (!analyzing) busy();
     } else {
@@ -162,7 +164,13 @@ function toolbar() {
   $('#toolbar').innerHTML = `
     <button class="brand" data-act="home" title="${tr('起始页 ⌘0')}">${logo}<span>BranchTrace</span></button>
     <i class="rule"></i>
-    <button class="repo" data-act="home" title="${h(S.demo?tr('示例仓库'):d.root)}">${icon('folder',17)}<strong class="clip">${h(d.name)}</strong>${S.demo?`<em>${tr('示例')}</em>`:''}${icon('down',14)}</button>
+    <div class="project-switch">
+      <button class="repo" data-act="projects" aria-haspopup="menu" aria-expanded="false" aria-controls="projects"
+        aria-label="${tr('切换项目')} · ${h(d.name)}" title="${tr('切换项目')} · ${h(S.demo?tr('示例仓库'):d.root)}">
+        ${icon('folder',17)}<strong class="clip">${h(d.name)}</strong>${S.demo?`<em>${tr('示例')}</em>`:''}${icon('down',14)}
+      </button>
+      <div id="projects" role="menu" aria-label="${tr('切换项目')}" hidden></div>
+    </div>
     <div class="compare">
       <span class="branch" title="${tr('当前分支')} ${h(d.branch)}">${icon('branch',15)}<b class="clip">${h(d.branch)}</b></span>
       ${icon('right',15)}
@@ -180,6 +188,65 @@ function toolbar() {
     ${S.noticeCount ? `<button class="warning" data-act="warnings">${icon('warn',14)}${amount(S.noticeCount,"note","条提示")}</button>` : ''}
     <span class="spacer"></span><span title="${tr('共同祖先 → 当前提交')}" class="hash">${h(d.mergeBase || tr('空目录'))} → ${h(d.head || tr('未提交'))}</span><span>${icon('lock',12)}${tr('本地只读')}</span>`;
 }
+function closeProjects(restoreFocus=false) {
+  const menu = $('#projects');
+  if (!menu || menu.hidden) return;
+  menu.hidden = true;
+  const trigger = $('.repo');
+  trigger.setAttribute('aria-expanded','false');
+  if (restoreFocus) trigger.focus();
+}
+function openProjects(last=false) {
+  const menu = $('#projects');
+  if (!menu || S.busy || S.full || $('#desk').hidden) return;
+  const row = (name, path, index) => {
+    const current = index === undefined;
+    return `<button role="menuitem" tabindex="-1" title="${h(path)}"
+      ${current ? 'disabled aria-current="true"' : `data-act="recent" data-index="${index}"`}>
+      ${icon('folder',16)}<span class="project-name"><strong class="clip">${h(name)}</strong>
+      <small class="clip"><bdi dir="ltr">${h(path)}</bdi></small></span>${current ? icon('check',16) : ''}
+    </button>`;
+  };
+  // The native host addresses recent repositories by their original index.
+  // Compare full Git roots so equally named projects stay distinguishable.
+  const seen = new Set(S.demo ? [] : [S.data.root]);
+  const rows = [row(S.data.name, S.demo ? tr('示例仓库') : S.data.root)];
+  S.recent.forEach((path, index) => {
+    if (seen.has(path)) return;
+    seen.add(path);
+    rows.push(row(leaf(path), path, index));
+  });
+  menu.innerHTML = rows.join('') + `<div role="separator"></div>
+    <button role="menuitem" tabindex="-1" data-act="choose">${icon('plus',16)}${tr('新增项目')}<span class="spacer"></span><kbd>⌘O</kbd></button>`;
+  $('.repo').setAttribute('aria-expanded','true');
+  menu.hidden = false;
+  const items = menu.querySelectorAll('button:not(:disabled)');
+  items[last ? items.length - 1 : 0].focus();
+}
+document.addEventListener('pointerdown',e=>{
+  if (!e.target.closest('.project-switch')) closeProjects();
+},true);
+window.addEventListener('blur',()=>closeProjects());
+document.addEventListener('keydown',e=>{
+  const menu = $('#projects');
+  if (!menu || S.busy) return;
+  if (menu.hidden) {
+    if (e.target !== $('.repo') || !['ArrowDown','ArrowUp'].includes(e.key)) return;
+    e.preventDefault();
+    hideInspector();
+    openProjects(e.key==='ArrowUp');
+    return;
+  }
+  if (e.key==='Tab') return closeProjects(true);
+  if (!['Escape','ArrowUp','ArrowDown','Home','End'].includes(e.key)) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  if (e.key==='Escape') return closeProjects(true);
+  const items = [...menu.querySelectorAll('button:not(:disabled)')];
+  const index = items.indexOf(document.activeElement);
+  const step = e.key==='ArrowUp' ? -1 : 1;
+  items[e.key==='Home' ? 0 : e.key==='End' ? items.length-1 : (index+step+items.length)%items.length].focus();
+},true);
 function refresh(base=S.data?.base,working=S.data?.includeWorking) {
   if (S.demo || !S.data || $('#desk').hidden || S.busy) return;
   send('refresh',{base,working});
@@ -225,12 +292,12 @@ function sidebar() {
 
 function guide() {
   const sections = language==='en' ? [
-    ['1  Open a trusted repository','Drop a folder or file into the window or press ⌘O. BranchTrace locates the Git root automatically. Clear recent paths on the home screen.'],
+    ['1  Open a trusted repository','Drop a folder or file into the window or press ⌘O. BranchTrace locates the Git root automatically. Click the project name in the toolbar to switch or add projects. Clear recent paths on the home screen.'],
     ['2  Choose a base','The current branch is on the left. The base on the right determines the common ancestor. Compare with HEAD and enable Working tree to isolate uncommitted edits. Press ⌘R to refresh.'],
     ['3  Follow a call','Select a route, or choose a file and use the two menus above its graph to explore callers and methods. Click a node to see its diff and source. Use ⌘F to search. Drag to pan and pinch to zoom. Press Esc to exit the full-screen graph.'],
     ['Reading the graph','Green marks changed nodes. Dashed amber lines indicate possible runtime dispatch. Dotted links show imports. Static analysis may miss dynamic calls or resolve similar names incorrectly. All changes remain available under Files.']
   ] : [
-    ['1　关联可信的本地仓库','将项目文件或文件夹拖入窗口，或按 ⌘O 选择。应用会自动定位 Git 根目录。可在起始页清空最近打开的记录。'],
+    ['1　关联可信的本地仓库','将项目文件或文件夹拖入窗口，或按 ⌘O 选择。应用会自动定位 Git 根目录。点击顶部项目名称即可切换或新增项目。可在起始页清空最近打开的记录。'],
     ['2　确认比较范围','顶部左侧是当前分支，右侧是比较基准。默认从共同祖先开始。选择 HEAD 并勾选「包含工作区」可单看未提交的内容。按 ⌘R 刷新。'],
     ['3　沿调用链查看差异','从入口进入，或选择文件，通过图上方的两个菜单切换入口与方法。点击节点查看对应的差异与源码。按 ⌘F 搜索，拖动空白处平移，双指捏合缩放，按 Esc 退出画布全屏。'],
     ['如何读图','绿色表示有改动，橙色虚线表示可能的运行时版本分派，点线表示文件引用。动态调用、依赖注入和同名方法可能导致遗漏或误判。文件列表保留所有变更。']
@@ -244,6 +311,7 @@ function pluginList() {
 }
 function action(act,el) {
   if (S.busy) return;
+  if (act!=='projects') closeProjects(act==='choose' || act==='recent');
   if ($('#modal').open) $('#modal').close();
   if (['method','methods','dismiss','track'].includes(act)) return inspectAction(act,el);
   hideInspector();
@@ -251,6 +319,7 @@ function action(act,el) {
   switch(act) {
     case 'language': language=language==='en'?'zh':'en'; send('language',{value:language}); localize(); break;
     case 'home': setFull(false); welcome(); break;
+    case 'projects': $('#projects').hidden ? openProjects() : closeProjects(true); break;
     case 'choose': send('choose'); break;
     case 'recent': send('recent',{index:i}); break;
     case 'clear': send('clear'); break;
@@ -320,8 +389,8 @@ $('#search').oninput=sidebar;
 let transfer;
 window.hostEvent=(event,payload)=>{
   switch(event) {
-    case 'init': language = payload.language==='zh'?'zh':'en'; S.recent=payload.recent; localize(); startEngine(payload.engine); break;
-    case 'recent': S.recent=payload; recentList(); break;
+    case 'init': language = payload.language==='zh'?'zh':'en'; S.version=payload.version; S.recent=payload.recent; localize(); startEngine(payload.engine); break;
+    case 'recent': closeProjects(); S.recent=payload; recentList(); break;
     case 'loading': hideInspector(); transfer=null; $('#modal').close(); busy(tr('正在读取 Git 差异…'));break;
     case 'snapshotStart': transfer=payload; transfer.files=[]; break;
     case 'snapshotChunk': transfer.files.push(...payload); break;

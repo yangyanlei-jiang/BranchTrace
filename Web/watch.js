@@ -189,7 +189,7 @@ function linkCalls(node) {
   const links = new Map();
   for (const e of S.out.get(node.id)||[]) {
     const target=S.index.get(e.to);
-    const key=e.line+':'+target.name;
+    const key=e.line+':'+(e.callName || target.name);
     links.set(key,links.has(key)?null:target.id);
   }
   for (const token of document.querySelectorAll('.code-row:not(.del) .func')) {

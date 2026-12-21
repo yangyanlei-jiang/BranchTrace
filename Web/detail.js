@@ -1,7 +1,10 @@
 'use strict';
+const syntaxTokens = /'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|\$[\w]+|\b(?:public|static|protected|private|class|function|const|let|var|if|else|return|async|await|throw|new|use|import|from|export|default|true|false|null|namespace|interface|type|void|package|func|go|defer|struct|range|map|nil|def|self|as|with|elif|None|True|False|try|except|raise|final|extends|implements|throws|for|in|while|switch|case|break|continue|catch|finally)\b|\b[A-Za-z_]\w*(?=\()|\b\d+\b/;
+const codePattern = new RegExp(String.raw`\/\/.*|#[^\[][^]*|` + syntaxTokens.source,'g');
+const pythonPattern = new RegExp('#.*|' + syntaxTokens.source,'g');
 function highlight(code) {
   if (code.length>1000) return h(code);
-  const pattern=/\/\/.*|#[^\[][^]*|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|\$[\w]+|\b(?:public|static|protected|private|class|function|const|let|var|if|else|return|async|await|throw|new|use|import|from|export|default|true|false|null|namespace|interface|type|void)\b|\b[A-Za-z_]\w*(?=\()|\b\d+\b/g;
+  const pattern=/\.py$/i.test(S.index.get(S.selected)?.path) ? pythonPattern : codePattern;
   let out='',pos=0;
   for (const match of code.matchAll(pattern)) {
     const token=match[0], start=match.index;

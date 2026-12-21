@@ -46,66 +46,9 @@
     return { old, removed, inserted };
   }
 
-  const key = (php, owner, name) => {
-    const text = (owner || '') + '#' + name;
-    return php ? text.toLowerCase() : text;
-  };
-
-  function previous(file) {
-    const diff = reverse(file);
-    if (!diff) return;
-    const php = /\.(php|phtml|inc)$/i.test(file.path);
-    const limits = {}, methods = new Map(), classes = [];
-    const t = branchTraceVariableSyntax.tokenize(diff.old, 1, php, limits);
-    const at = i => t[i]?.v;
-    for (let i = 0; i < t.length; i++) {
-      while (classes.length && i > classes[classes.length - 1].end) classes.pop();
-      const name = at(i);
-      if (['class', 'enum', 'trait'].includes(name) && at(i - 1) !== '::') {
-        let j = i + 2;
-        while (j < t.length && j - i < 80 && !['{', ';'].includes(at(j))) j++;
-        if (at(j) === '{') classes.push({ name: at(i + 1), end: t[j].mate });
-      }
-      if (!/^[\w$\u0080-\uffff]/.test(name)) continue;
-      if (php && at(i - 1) !== 'function' && !(at(i - 1) === '&' && at(i - 2) === 'function')) continue;
-      let j = i + 1;
-      const assigned = !php && ['=', ':'].includes(at(j));
-      if (assigned) {
-        j++;
-        if (at(j) === 'async') j++;
-        if (at(j) === 'function') j++;
-      }
-      if (at(j) === '<') {
-        while (j < t.length && j - i < 40 && at(j) !== '>') j++;
-        j++;
-      }
-      if (at(j) === '(' && t[j].mate > j) j = t[j].mate + 1;
-      else if (assigned && at(j + 1) === '=>') j++;
-      else continue;
-      if (at(j) === ':') {
-        for (let k = 0; k < 40 && j < t.length && !['{', '=>', ';', '='].includes(at(j)); k++) j++;
-      }
-      const arrow = assigned && at(j) === '=>';
-      if (arrow) j++;
-      let end;
-      if (at(j) === '{') end = t[j].mate;
-      else if (arrow) {
-        end = j;
-        while (end + 1 < t.length && end - j < 256) {
-          if (t[end].mate > end) end = t[end].mate;
-          if (!t[end + 1] || t[end + 1].line !== t[end].line || [',', ';', '}'].includes(at(end + 1))) break;
-          end++;
-        }
-      }
-      if (!t[end] || end <= i) continue;
-      const id = key(php, classes[classes.length - 1]?.name, name);
-      methods.set(id, methods.has(id) ? null : { line: t[i].line, endLine: t[end].line, name });
-    }
-    return {
-      php, methods, removed: diff.removed, inserted: diff.inserted, partial: !!limits.truncated,
-      file: { path: file.oldPath || file.path, content: diff.old.join('\n') }
-    };
-  }
+  // The worker uses this to parse base symbols. The UI reconstructs base text
+  // lazily, only when the user inspects the variables in a changed method.
+  globalThis.branchTraceReverse = reverse;
 
   function occurrences(context, edited) {
     const names = new Set();
@@ -125,25 +68,18 @@
     if (['A', '?'].includes(file.status)) return finish('added');
     let hit = cache.get(file);
     if (!hit || hit.patch !== file.patch || hit.content !== file.content) {
-      hit = { patch: file.patch, content: file.content, base: previous(file) };
+      hit = { patch: file.patch, content: file.content, base: reverse(file) };
       cache.set(file, hit);
     }
     const base = hit.base;
     if (!base) return finish('unknown');
-    const whole = node.kind === 'file';
     if (node.kind === 'route') return finish('unknown');
-    const prior = whole ? { line: 1, endLine: undefined } : base.methods.get(key(base.php, node.owner, node.name));
-    if (!prior) {
-      if (base.partial || prior === null || !base.inserted.has(node.line)) return finish('unknown');
-      // Git can reuse braces or lines from an existing method when a helper
-      // is extracted. The inserted PHP declaration is the relevant evidence.
-      if (base.php && now) return finish('added');
-      if (node.endLine - node.line >= base.inserted.size || !(node.endLine >= node.line)) return finish('unknown');
-      for (let i = node.line; i <= node.endLine; i++) if (!base.inserted.has(i)) return finish('unknown');
-      return finish('added');
-    }
+    const span = node.kind === 'file' ? [1, base.old.length] : node.baseRange;
+    if (!span) return finish('unknown');
+    if (!span.length) return finish('added');
     const oldLimits = {};
-    const old = branchTraceVariableSyntax.parse({ ...node, ...prior }, base.file, oldLimits);
+    const old = branchTraceVariableSyntax.parse({ ...node, line: span[0], endLine: span[1] },
+      { path: file.path, content: base.old.join('\n') }, oldLimits);
     const existing = new Set(old?.names.map(v => v.name));
     const addedLines = occurrences(now, base.inserted);
     const removedLines = occurrences(old, base.removed);

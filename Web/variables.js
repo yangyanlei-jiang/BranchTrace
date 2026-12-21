@@ -8,10 +8,16 @@
     'number string boolean unknown never any object satisfies abstract constructor declare debugger ' +
     'Math Object Array JSON Promise Date console window document globalThis process').split(' '));
   const member = new Set(['->', '?->', '.', '?.', '::']);
+  const reserved = {
+    java: new Set(('abstract assert boolean break byte case catch char class continue default do double else enum extends false final finally float for if implements import instanceof int interface long native new null package private protected public record return short static strictfp super switch synchronized this throw throws transient true try var void volatile while yield').split(' ')),
+    go: new Set(('break case chan const continue default defer else fallthrough for func go goto if import interface map package range return select struct switch type var nil true false _').split(' ')),
+    py: new Set(('False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield').split(' '))
+  };
   const update = new Set(['+=', '-=', '*=', '/=', '%=', '.=', '??=', '&&=', '||=', '++', '--']);
   const pair = { ')': '(', ']': '[', '}': '{' };
 
-  function tokenize(lines, first, php, limits) {
+  function tokenize(lines, first, lang, limits) {
+    const php = lang === 'php', python = lang === 'py';
     const tokens = [], stack = [];
     const pattern = /\s+|[\w$\u0080-\uffff]+|\?->|\?\?=|&&=|\|\|=|[!=]==|==|!=|>=|<=|->|=>|::|\?\.|\.\.\.|\+\+|--|[+\-*/%.]=|./gy;
     let comment = false, quote = '', bytes = 0;
@@ -31,21 +37,28 @@
           continue;
         }
         if (quote) {
-          const char = text[p++];
-          if (char === '\\') p++;
-          else if (char === quote) quote = '';
+          if (text.startsWith(quote, p)) { p += quote.length; quote = ''; }
+          else if (text[p++] === '\\' && !(lang === 'go' && quote === '\x60')) p++;
           continue;
         }
-        if (text.startsWith('//', p) || (php && text[p] === '#' && text[p + 1] !== '[')) break;
-        if (text.startsWith('/*', p)) { comment = true; p += 2; continue; }
+        if (python ? text[p] === '#' : text.startsWith('//', p) || (php && text[p] === '#' && text[p + 1] !== '[')) break;
+        if (!python && text.startsWith('/*', p)) { comment = true; p += 2; continue; }
         pattern.lastIndex = p;
         let v = pattern.exec(text)[0];
         p = pattern.lastIndex;
         if (/^\s/.test(v)) continue;
+        if (python && /^(?:fr|rf|rb|br|[frbu])$/i.test(v) && /["']/.test(text[p])) continue;
         if (v === "'" || v === '"' || v === '\x60') {
           quote = v;
+          if ((python || lang === 'java' && v === '"') && text.startsWith(v + v, p)) {
+            quote = v.repeat(3);
+            p += 2;
+          }
           v = '<literal>';
-        } else if (!php && v === '/' && ['=', '(', ',', 'return', '=>'].includes(tokens[tokens.length - 1]?.v)) {
+        } else if ((lang === 'go' || python) && v === ':' && text[p] === '=') {
+          v = ':=';
+          p++;
+        } else if (lang === 'js' && v === '/' && ['=', '(', ',', 'return', '=>'].includes(tokens[tokens.length - 1]?.v)) {
           let inClass = false;
           while (p < text.length) {
             const ch = text[p++];
@@ -89,8 +102,11 @@
   function parse(node, file, limits) {
     if (!file?.content || !node) return;
     const path = node.path || file.path || '';
-    const php = /\.(php|inc|phtml)$/i.test(path);
-    if (!php && !/\.(?:[cm]?[jt]sx?|vue)$/i.test(path)) return;
+    const ext = path.split('.').pop().toLowerCase();
+    const php = /^(php|inc|phtml)$/.test(ext);
+    const lang = php ? 'php' : /^(?:[cm]?[jt]sx?|vue)$/.test(ext) ? 'js' : ext;
+    const java = lang === 'java', go = lang === 'go', python = lang === 'py';
+    if (!php && lang !== 'js' && !java && !go && !python) return;
     const first = Math.max(1, node.line || 1), source = file.content.split(/\r?\n/);
     const last = Math.min(source.length, node.endLine || source.length);
     if (last - first >= 1200) limits.truncated = true;
@@ -107,11 +123,11 @@
         return text;
       });
     }
-    const t = tokenize(syntax, first, php, limits);
+    const t = tokenize(syntax, first, lang, limits);
     const at = i => t[i]?.v;
     const isName = value => !!value && value.length <= 128 &&
       (php ? /^\$[a-zA-Z_\u0080-\uffff]/.test(value) && value !== '$this' :
-        /^[a-zA-Z_$\u0080-\uffff]/.test(value) && !words.has(value));
+        /^[a-zA-Z_$\u0080-\uffff]/.test(value) && !(reserved[lang] || words).has(value));
     let body = 0, end = t.length, implicit = false;
     const params = [], vars = new Map(), seen = new Map(), assignments = new Map(), skipped = new Map();
     const variable = i => {
@@ -121,15 +137,22 @@
     };
 
     if (node.kind !== 'file') {
-      const decl = t.findIndex((token, i) => token.v === node.name && ['(', '=', ':', '<'].includes(at(i + 1)));
+      const decl = t.findIndex((token, i) => {
+        if (token.v !== node.name) return false;
+        if (python) return at(i - 1) === 'def';
+        if (go) return ['func', ')'].includes(at(i - 1)) && ['(', '['].includes(at(i + 1));
+        if (java) return at(i + 1) === '(' && ['{', 'throws'].includes(at(t[i + 1].mate + 1));
+        return ['(', '=', ':', '<'].includes(at(i + 1));
+      });
       let start = decl + 1;
       if (node.kind === 'route') {
-        const fn = t.findIndex(tok => tok.v === 'function');
+        const fn = t.findIndex(tok => tok.v === (go ? 'func' : 'function'));
         const arrow = t.findIndex(tok => tok.v === '=>');
         if (fn >= 0) start = fn + 1;
         else if (!php && arrow > 0) start = at(arrow - 1) === ')' ? t[arrow - 1].mate : arrow - 1;
         else return;
       } else if (decl < 0) return;
+      if ((go || python) && at(start) === '[' && t[start].mate > start) start = t[start].mate + 1;
       if (['=', ':'].includes(at(start))) start++;
       if (at(start) === 'async') start++;
       if (at(start) === 'function') start++;
@@ -138,10 +161,18 @@
         start++;
       }
       if (at(start) === '(' && t[start].mate > start) {
-        for (const [begin, finish] of split(t, start, !php)) {
+        for (const [begin, finish] of split(t, start, java || lang === 'js')) {
           let i = begin;
+          if (python && (['*', '/'].includes(at(i)) && finish === i + 1 ||
+              node.owner && begin === start + 1 && ['cls', 'self'].includes(at(i)))) continue;
+          if (java) {
+            // Modifiers, annotations and generic types precede a Java parameter.
+            i = finish - 1;
+            while (i >= begin && at(i) === ']') i = t[i].mate - 1;
+            if (i < begin) { params.push(null); continue; }
+          }
           if (!php && ['[', '{'].includes(at(i))) { params.push(null); continue; }
-          while (i < finish && !isName(at(i)) && at(i) !== '=') i++;
+          if (!go) while (i < finish && !isName(at(i)) && at(i) !== '=') i++;
           if (i >= finish || !isName(at(i))) params.push(null);
           else { variable(i); params.push(i); }
         }
@@ -151,21 +182,39 @@
         variable(start);
         body = start + 1;
       } else return;
-      while (body < end && !['{', '=>'].includes(at(body))) body++;
-      if (at(body) === '=>') {
+      if (python) {
+        while (body < end && at(body) !== ':') body = t[body].mate > body ? t[body].mate + 1 : body + 1;
+        body++;
+      } else {
+        while (body < end && !['{', '=>'].includes(at(body))) body++;
+      }
+      if (!python && at(body) === '=>') {
         body++;
         implicit = at(body) !== '{';
       }
-      if (at(body) === '{') {
+      if (!python && at(body) === '{') {
         if (t[body].mate > body) end = t[body].mate;
         body++;
       }
     }
+    // A Python statement's indentation is significant only outside brackets.
+    const indent = line => lines[line - first]?.match(/^[ \t]*/)[0].replace(/\t/g, '        ').length || 0;
+    let pythonGroup = -1;
     for (let i = body; i < end; i++) {
       const v = at(i), prev = at(i - 1), next = at(i + 1);
       // Keep local scopes separate. Nested named functions are graph nodes of
       // their own, and a file-level selection must not merge their variables.
-      if (v === 'function' || v === 'class' || (!php && v === '=>' && next === '{')) {
+      if (python && (v === 'class' || v === 'def')) {
+        const level = indent(t[i].line);
+        let j = i + 1;
+        while (j < end && (t[j].line === t[j - 1].line || indent(t[j].line) > level)) {
+          j = t[j].mate > j ? t[j].mate + 1 : j + 1;
+        }
+        skipped.set(i, j - 1);
+        i = j - 1;
+        continue;
+      }
+      if (v === 'function' || v === 'class' || (go && v === 'func') || (!php && v === '=>' && next === '{')) {
         let brace = i + 1;
         while (brace < end && !['{', ';'].includes(at(brace))) brace++;
         if (at(brace) === '{' && t[brace].mate > brace) {
@@ -174,7 +223,32 @@
           continue;
         }
       }
+      if (python && ['(', '[', '{'].includes(v)) pythonGroup = Math.max(pythonGroup, t[i].mate);
       if (!isName(v) || member.has(prev)) continue;
+      if (java || go || python) {
+        // Collect bindings before uses so package names, annotation arguments,
+        // class names and Python keyword argument labels stay out of watches.
+        if (next === '(' || python && next === '=' && i < pythonGroup) continue;
+        let op = i + 1;
+        if (python && next === ':' && i > pythonGroup) {
+          op++;
+          while (op < end && t[op].line === t[i].line && !['=', ';'].includes(at(op))) {
+            op = t[op].mate > op ? t[op].mate + 1 : op + 1;
+          }
+        }
+        if (go && prev === 'var' && !['=', ':='].includes(next)) {
+          while (op < end && t[op].line === t[i].line && !['=', ';'].includes(at(op))) op++;
+        }
+        const assigned = ['=', ':='].includes(at(op));
+        const binding = assigned || (python && ['for', 'as'].includes(prev)) ||
+          (go && (prev === 'var' || next === ',' && [':=', '='].includes(at(i + 3)))) ||
+          (java && [';', ':'].includes(next) && (/^[\w$]/.test(prev) || ['>', ']'].includes(prev)) && prev !== 'return');
+        if (!binding && !seen.has(v)) continue;
+        variable(i);
+        if (assigned) assignments.set(i, op);
+        if (op > i + 1) i = op - 1;
+        continue;
+      }
       if (!php && (next === '(' || next === ':' && !['const', 'let', 'var'].includes(prev) ||
         ['new', 'import', 'as', 'interface', 'type'].includes(prev) || /^[A-Z]/.test(v) && next === '.')) continue;
       variable(i);
@@ -190,7 +264,7 @@
       }
     }
     return {
-      node, php, t, at, params, vars, body, end, implicit, assignments, skipped,
+      node, php, python, t, at, params, vars, body, end, implicit, assignments, skipped,
       names: [...seen.values()], code: line => lines[line - first]
     };
   }
@@ -260,7 +334,7 @@
       };
       const key = (line, method) => line + '/' + (php ? method.toLowerCase() : method);
       for (const edge of out.get(node.id) || []) {
-        const k = key(edge.line, nodes.get(edge.to).name);
+        const k = key(edge.line, edge.callName || nodes.get(edge.to).name);
         targets.set(k, targets.has(k) ? null : edge.to);
       }
       const callSites = new Set();
@@ -310,8 +384,8 @@
               for (const [start, finish] of split(t, i + 1)) {
                 if (at(start) === '...') break;
                 let arg = start, param = child.params[pos++];
-                if (php && at(arg + 1) === ':') {
-                  param = child.params.find(p => p != null && child.at(p) === '$' + at(arg));
+                if ((php && at(arg + 1) === ':') || (ctx.python && at(arg + 1) === '=')) {
+                  param = child.params.find(p => p != null && child.at(p) === (php ? '$' : '') + at(arg));
                   arg += 2;
                 }
                 if (param == null) continue;
@@ -371,18 +445,19 @@
         const parent = get(edge.from);
         if (!parent) continue;
         const { t, at, php } = parent;
-        const same = value => php ? value?.toLowerCase() === child.name.toLowerCase() : value === child.name;
+        const called = edge.callName || child.name;
+        const same = value => php ? value?.toLowerCase() === called.toLowerCase() : value === called;
         const calls = [];
         for (let i = parent.body; i < parent.end; i++) {
           if (t[i].line === edge.line && at(i + 1) === '(' && same(at(i))) calls.push(i);
         }
-        if (calls.length !== 1 || out.get(edge.from).some(e => e !== edge && e.line === edge.line && same(nodes.get(e.to).name))) continue;
+        if (calls.length !== 1 || out.get(edge.from).some(e => e !== edge && e.line === edge.line && same(e.callName || nodes.get(e.to).name))) continue;
         const call = calls[0], close = t[call + 1].mate;
         if (close <= call) continue;
         let start = call;
         while (start > parent.body && member.has(at(start - 1)) && /^[\w$]/.test(at(start - 2))) start -= 2;
         if (at(start - 1) === 'await') start--;
-        if (at(start - 1) !== '=' || expressionEnd(parent, start) !== close + 1) continue;
+        if (!['=', ':='].includes(at(start - 1)) || expressionEnd(parent, start) !== close + 1) continue;
         const lhs = [...parent.assignments.keys()].find(i => parent.assignments.get(i) === start - 1);
         if (lhs == null) continue;
         visited.add(edge.from);

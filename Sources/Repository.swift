@@ -105,7 +105,8 @@ struct Repository {
     }
 
     static func snapshot(directory: URL, base: String?, includeWorking: Bool,
-                         extensions: Set<String> = ["php", "js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts", "vue"]) throws -> [String: Any] {
+                         extensions: Set<String> = ["php", "phtml", "inc", "js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts", "vue",
+                                                    "java", "go", "py"]) throws -> [String: Any] {
         var repo = Repository(root: directory.resolvingSymlinksInPath(), extensions: extensions)
         return try repo.load(base: base, working: includeWorking)
     }

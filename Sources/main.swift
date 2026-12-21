@@ -269,9 +269,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
                 let plugins = try FileManager.default.contentsOfDirectory(at: resource.appendingPathComponent("plugins"),
                     includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
                     .filter { $0.pathExtension == "js" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
-                let scripts = [resource.appendingPathComponent("analyzer.js")] + plugins
+                let scripts = ["analyzer.js", "changes.js"].map { resource.appendingPathComponent($0) } + plugins
                 let code = try scripts.map { try String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n;\n")
-                emit("init", ["recent": recent, "engine": code, "language": language])
+                let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+                emit("init", ["recent": recent, "engine": code, "language": language, "version": version])
             } catch {
                 emit("error", text("Could not load language plugins. Check the app bundle.",
                                    "无法载入分析插件。请检查应用包是否完整。"))

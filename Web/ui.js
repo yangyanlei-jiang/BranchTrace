@@ -37,7 +37,8 @@ const logo = `<svg class="logo" width="30" height="30" viewBox="0 0 24 24" aria-
 const actionButton = (act, glyph, title, cls = '') => `<button class="square ${cls}" data-act="${act}" title="${h(title)}" aria-label="${h(title)}">${icon(glyph)}</button>`;
 const stats = obj => `<span class="stats"><b>+${obj.additions || 0}</b><b>−${obj.deletions || 0}</b></span>`;
 const glyph = n => n.kind === 'route' ? 'route' : n.kind === 'file' ? 'file' : n.kind === 'controller' ? 'box' : 'code';
-const nodeTitle = n => n.route || (n.kind === 'file' ? leaf(n.path) : n.name + '()');
+const methodTitle = n => n.kind === 'route' ? n.route : n.kind === 'file' ? leaf(n.path) : n.name + '()';
+const nodeTitle = n => n.route || methodTitle(n);
 function routeLabel(n) {
   const route = n.route || n.name;
   const split = route.indexOf(' ');

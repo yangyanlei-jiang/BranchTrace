@@ -62,14 +62,14 @@ function inspectNode(stage='methods') {
     content=group.map(m=>{
       const status=m.changed?summaryFor(m).status:'unchanged';
       return `<button class="pick ${m.id===n.id?'selected':''}" data-act="method" data-id="${h(m.id)}" title="${h(labelNode(m))}">
-        ${icon(glyph(m),15)}<b class="clip">${h(nodeTitle(m))}</b><span class="spacer"></span>
+        ${icon(glyph(m),15)}<b class="clip">${h(methodTitle(m))}</b><span class="spacer"></span>
         ${badge(status)}<em>L${m.line}</em>${icon('next',13)}</button>`;
     }).join('');
   }
   const count=S.incoming.get(n.id)?.length||0;
   inspector.innerHTML=`<div class="inspect-heading">
     ${vars?actionButton('methods','left',lang('Methods','方法')):icon('layers',17)}
-    <strong class="clip">${h(vars?nodeTitle(n):leaf(n.path))}</strong>
+    <strong class="clip">${h(vars?methodTitle(n):leaf(n.path))}</strong>
     <span class="spacer"></span>${actionButton('dismiss','close',tr('关闭'))}</div>
     <div class="inspect-body">
       <div class="inspect-caption">${vars?lang('Variables · select to track','变量 · 点击加入追踪'):lang('Methods in this change','本次涉及的方法')}
