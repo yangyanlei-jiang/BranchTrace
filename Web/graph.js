@@ -62,7 +62,8 @@ function graphChrome() {
     ${S.full?languageButton()+actionButton('drawer','panel',tr(S.drawer?'收起代码':'查看代码')):''}
     ${actionButton('full',S.full?'shrink':'expand',tr(S.full?'退出全屏':'全屏'))}`;
   $('#legend').innerHTML=`<i></i>${tr('有改动')} <i></i>${tr('未改动')}`;
-  $('#empty').innerHTML = `${icon('branch',34)}<h3>${tr('没有检测到改动')}</h3><p>${tr('可以切换比较基准或包含工作区后再试。')}</p><button data-act="base">${tr('选择比较基准')}</button>`;
+  const offerSwap = S.data.baseAhead;
+  $('#empty').innerHTML = `${icon('branch',34)}<h3>${tr('没有检测到改动')}</h3><p>${tr(offerSwap?'左侧分支自共同祖先以来没有改动。试试交换左右分支。':'可以切换比较基准或包含工作区后再试。')}</p><button data-act="${offerSwap?'swap':'base'}">${tr(offerSwap?'交换左右分支':'选择比较基准')}</button>`;
   if (S.full && !total) $('#empty').querySelector('button').hidden=true;
   renderScope();
 }

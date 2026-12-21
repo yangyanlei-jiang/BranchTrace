@@ -228,7 +228,7 @@ internal sealed partial class MainWindow : Form
                     Emit("recent", recent);
                     break;
                 case "refresh" when root != null && message.TryGetProperty("working", out var working):
-                    LoadProject(root, Field(message, "base"), working.GetBoolean());
+                    LoadProject(root, Field(message, "base"), working.GetBoolean(), Field(message, "source"));
                     break;
                 case "language" when Field(message, "value") is "zh" or "en":
                     Updates.Language = language = value.GetString()!;
@@ -281,7 +281,7 @@ internal sealed partial class MainWindow : Form
         LoadProject(input);
     }
 
-    async void LoadProject(string input, string? baseRef = null, bool working = true)
+    async void LoadProject(string input, string? baseRef = null, bool working = true, string? source = null)
     {
         if (!CanLoad) return;
         reading = workerBusy = true;
@@ -290,7 +290,7 @@ internal sealed partial class MainWindow : Form
             Emit("loading");
             if (!LocalPath(input)) throw new IOException(Local("Choose a local drive.", "请选择本地磁盘上的项目。"));
             var types = new HashSet<string>(extensions, StringComparer.OrdinalIgnoreCase);
-            var snapshot = await Task.Run(() => Repository.Snapshot(input, baseRef, working, types));
+            var snapshot = await Task.Run(() => Repository.Snapshot(input, baseRef, working, types, source));
             if (IsDisposed) return;
             var files = (List<Dictionary<string, object>>)snapshot["files"];
             var nextRoot = (string)snapshot["root"];

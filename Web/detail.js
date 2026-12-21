@@ -113,6 +113,7 @@ function detail(offset=0) {
       <span class="spacer"></span><button class="editor-settings" data-act="editorSettings" title="${tr('配置 IDE · 双击代码跳转至对应行')}" aria-label="${tr('配置 IDE · 双击代码跳转至对应行')}">IDE ${icon('down',12)}</button>${actionButton('wrap','wrap',tr('自动换行'),S.wrap?'on':'')}
     </div>
     <div class="codearea ${S.wrap?'wrapped':''}">
+    ${S.data.canIncludeWorking===false && f.status!=='D' ? `<div class="notice">${tr('双击在 IDE 中打开当前工作区的文件，内容和行号可能不同。')}</div>` : ''}
     ${f.note && f.patch && !source ? `<div class="notice">${h(diagnostic(f.note))}</div>`:''}
     ${rows.slice(page,page+500).map(render=>render()).join('')}</div>
     ${more?`<div class="pages"><button data-act="prev" ${page?'':'disabled'}>${tr('上一页')}</button>${page+1}–${Math.min(rows.length,page+500)} / ${rows.length}<button data-act="more" ${page+500>=rows.length?'disabled':''}>${tr('下一页')}</button></div>`:''}

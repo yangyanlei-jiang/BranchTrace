@@ -4,7 +4,7 @@
 
 **[下载 macOS 安装包（DMG）](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-Install-macOS.dmg)** · **[下载 Windows x64 版](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-Windows-x64.zip)** · [macOS ZIP](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-macOS.zip) · [ZIP 校验值](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/SHA256SUMS) · [全部版本](https://github.com/yangyanlei-jiang/BranchTrace/releases)
 
-**从接口出发，沿着调用链查看当前 Git 分支的改动。** BranchTrace 是一款在 macOS 和 Windows 上本地运行的代码审查工具。
+**从接口出发，沿着调用链查看所选 Git 分支的改动。** BranchTrace 是一款在 macOS 和 Windows 上本地运行的代码审查工具。
 
 例如，下单接口本身没改，折扣计算和库存预留却都变了。打开内置示例，选择 `POST /api/orders`，就能沿着 `OrderController.store()` 找到 `OrderService.create()`，再分别查看 `discount()` 和 `reserve()` 的差异。图中会保留串联这些改动的未修改方法。
 
@@ -41,7 +41,7 @@ cd BranchTrace
 open build/BranchTrace.app
 ```
 
-打包需要 Python 3.11 或更高版本和 pip。构建后运行 `./package.sh`，脚本会在临时目录下载[固定版本的打包工具](Tools/installer-requirements.txt)，创建拖拽安装窗口，验证两个安装包中的应用，并在 `build/` 生成 DMG、ZIP 和 `SHA256SUMS`。推送与 [Info.plist](Resources/Info.plist) 和 [Windows 项目](Windows/BranchTrace.csproj) 版本号一致的标签（如 `v0.1.3`）会触发[自动发布流程](.github/workflows/release.yml)。在 Actions 页面点击 **Run workflow** 只会验证打包，不会发布。发布后，用新版本的 `SHA256SUMS` 更新 [Homebrew 配置](Casks/branchtrace.rb) 中的版本号和 ZIP 校验值。
+打包需要 Python 3.11 或更高版本和 pip。构建后运行 `./package.sh`，脚本会在临时目录下载[固定版本的打包工具](Tools/installer-requirements.txt)，创建拖拽安装窗口，验证两个安装包中的应用，并在 `build/` 生成 DMG、ZIP 和 `SHA256SUMS`。推送与 [Info.plist](Resources/Info.plist) 和 [Windows 项目](Windows/BranchTrace.csproj) 版本号一致的标签（如 `v0.1.4`）会触发[自动发布流程](.github/workflows/release.yml)。在 Actions 页面点击 **Run workflow** 只会验证打包，不会发布。发布后，用新版本的 `SHA256SUMS` 更新 [Homebrew 配置](Casks/branchtrace.rb) 中的版本号和 ZIP 校验值。
 
 ## 在 Windows 上安装
 
@@ -53,15 +53,15 @@ open build/BranchTrace.app
 
 ## 检查更新
 
-从 0.1.3 起，应用启动时会访问 GitHub 公开发布接口检查新版，不发送本地代码或仓库路径。在起始页或使用说明中也可点击「检查更新」。确认更新后，应用下载对应平台的 ZIP，核对 GitHub 提供的文件大小和 SHA-256，安装并重启。重启会清空当前追踪列表。请将应用放在可写位置。用 Homebrew 安装时，建议通过上面的升级命令保持版本记录同步。旧版本用户需要先手动安装 0.1.3。
+从 0.1.3 起，应用启动时会访问 GitHub 公开发布接口检查新版，不发送本地代码或仓库路径。在起始页或使用说明中也可点击「检查更新」。确认更新后，应用下载对应平台的 ZIP，核对 GitHub 提供的文件大小和 SHA-256，安装并重启。重启会清空当前追踪列表。请将应用放在可写位置。用 Homebrew 安装时，建议通过上面的升级命令保持版本记录同步。使用 0.1.3 之前版本的用户请手动安装最新版。
 
 ## 查看一条链路
 
 Windows 上请把下文的 ⌘ 换成 Ctrl。按 `Ctrl+Shift+O` 可选择单个文件。
 
 1. 在起始页点「体验示例」，或用 `⌘O` **关联本地 Git 仓库**。可直接拖入可信的项目目录或其中的文件。应用自动定位 Git 根目录，并选中有改动的目标文件。点击顶栏项目名可直接切换最近的仓库，也可选择「新增项目」。按 Esc 关闭菜单并保留当前调用图。
-2. 点顶部当前分支旁的名称，**选择比较基准**。可以选本地分支或已有的远端跟踪分支。BranchTrace 从两个分支的共同祖先开始比较，当前检出的分支保持不变。
-3. 默认勾选「**包含工作区**」，展示已提交、已暂存、未暂存和未跟踪文件合并后的最终变化。取消勾选后，只看截至 `HEAD` 的提交内容。
+2. **选择左右分支**。左侧是要分析的分支，右侧是比较基准。点击任一名称可搜索本地分支或远端跟踪分支，点中间的 **⇄** 即可互换。图中显示左侧分支从共同祖先以来的改动。例如，检出 `main` 时，左选 `origin/feature`、右选 `main` 就能审查同事的改动，当前检出的分支保持不变。
+3. 左侧选中当前检出的分支或 `HEAD` 时，可勾选「**包含工作区**」，同时查看已暂存、未暂存和未跟踪的修改。选其他分支时只分析该分支已提交的内容，切回来自动恢复勾选偏好。双击代码在 IDE 中打开的是本地文件，内容和行号可能与所选分支不同。
 4. 在左侧**选择入口**，或用 `⌘F` 搜索接口、函数和文件。拖动画布空白处平移，用缩放按钮调整视野。
 5. **点击节点**，在右侧查看对应的差异与源码。绿色边框标出有改动的节点，灰色边框标出未改动的节点，虚线表示文件引用。也可以切换到左侧「文件」，按变更文件逐个检查。修改代码后按 `⌘R` 重新分析，按 `⌘0` 返回起始页。
 

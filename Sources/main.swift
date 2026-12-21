@@ -276,7 +276,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         }
     }
 
-    private func load(_ item: URL, base: String? = nil, working: Bool = true) {
+    private func load(_ item: URL, source: String? = nil, base: String? = nil, working: Bool = true) {
         guard canLoad else { return }
         reading = item
         workerBusy = true
@@ -295,7 +295,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
                 let folder = isDirectory.boolValue ? item : item.deletingLastPathComponent()
                 let directory = folder.resolvingSymlinksInPath()
                 var snapshot = try Repository.snapshot(directory: directory, base: base,
-                                                       includeWorking: working, extensions: extensions)
+                                                       includeWorking: working, source: source, extensions: extensions)
                 if !isDirectory.boolValue, let rootPath = snapshot["root"] as? String {
                     let prefix = URL(fileURLWithPath: rootPath).pathComponents
                     let components = directory.appendingPathComponent(item.lastPathComponent).pathComponents
@@ -378,7 +378,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             emit("recent", recent)
         case "refresh":
             if let root = root, let working = body["working"] as? Bool {
-                load(root, base: body["base"] as? String, working: working)
+                load(root, source: body["source"] as? String, base: body["base"] as? String, working: working)
             }
         case "reveal":
             guard let root = root, let path = body["path"] as? String, paths.contains(path) else { return }

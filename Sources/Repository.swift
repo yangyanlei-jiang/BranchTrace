@@ -104,14 +104,14 @@ struct Repository {
         return value
     }
 
-    static func snapshot(directory: URL, base: String?, includeWorking: Bool,
+    static func snapshot(directory: URL, base: String?, includeWorking: Bool, source: String? = nil,
                          extensions: Set<String> = ["php", "phtml", "inc", "js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts", "vue",
                                                     "java", "go", "py"]) throws -> [String: Any] {
         var repo = Repository(root: directory.resolvingSymlinksInPath(), extensions: extensions)
-        return try repo.load(base: base, working: includeWorking)
+        return try repo.load(source: source, base: base, workingPreference: includeWorking)
     }
 
-    private mutating func load(base: String?, working: Bool) throws -> [String: Any] {
+    private mutating func load(source: String?, base: String?, workingPreference: Bool) throws -> [String: Any] {
         guard root.isFileURL, FileManager.default.isExecutableFile(atPath: "/usr/bin/git") else {
             throw Failure.problem("请安装 Git 并选择本地仓库文件夹。")
         }
@@ -153,37 +153,48 @@ struct Repository {
                     "origin/develop", "trunk"].first { ids[$0] != nil }
         let fallback = ids["HEAD~1"] == nil ? "HEAD" : "HEAD~1"
         let auto = main.flatMap { $0 == branch || $0 == "origin/" + branch ? nil : $0 } ?? fallback
+        if head.isEmpty { ids = ["HEAD": ""] }
+        let current = ids[branch] == head ? branch : "HEAD"
+        let left = source ?? current
+        guard let tip = ids[left] else {
+            throw Failure.problem("分析分支已不存在，请重新选择分支。")
+        }
+        // Another ref pointing at the same commit must not inherit local edits.
+        let canIncludeWorking = left == "HEAD" || left == current
+        let working = workingPreference && canIncludeWorking
         let selected = head.isEmpty ? "HEAD" : (base ?? auto)
         guard let target = ids[selected] else {
             throw Failure.problem("比较基准已不存在，请重新选择仓库或基准分支。")
         }
         // All revision arguments below are resolved object IDs, never UI strings.
         let ancestor: String
-        if head.isEmpty {
+        if tip.isEmpty {
             ancestor = try line(["hash-object", "-t", "tree", "--stdin"]) // No -w.
-            ids = ["HEAD": ""]
             warnings.append("当前分支还没有提交，使用空目录作为比较基准。")
-        } else if target == head || selected == "HEAD~1" {
+        } else if target == tip {
             ancestor = target
         } else {
-            ancestor = try line(["merge-base", head, target], allowMissing: true)
+            ancestor = try line(["merge-base", tip, target], allowMissing: true)
             guard !ancestor.isEmpty else {
                 throw Failure.problem("两个分支没有可用的共同祖先，请选择其他基准或检查浅克隆历史。")
             }
         }
         var files: [File] = []
-        if working || !head.isEmpty {
-            files = try changes(from: ancestor, to: working ? nil : head)
+        if working || !tip.isEmpty {
+            let revision = working ? nil : tip
+            files = try changes(from: ancestor, to: revision)
             if working { try addUntracked(to: &files) }
             if !files.isEmpty {
-                try addContext(to: &files, revision: working ? nil : head)
+                try addContext(to: &files, revision: revision)
                 try readContents(&files, working: working)
             }
         }
         return [
             "root": root.path, "name": root.lastPathComponent, "branch": branch.isEmpty ? String(head.prefix(8)) : branch,
-            "head": String(head.prefix(8)), "base": selected, "refs": ids.keys.sorted(),
-            "mergeBase": head.isEmpty ? "" : String(ancestor.prefix(8)), "includeWorking": working,
+            "source": left, "head": String(tip.prefix(8)), "base": selected, "refs": ids.keys.sorted(),
+            "mergeBase": tip.isEmpty ? "" : String(ancestor.prefix(8)), "includeWorking": working,
+            "canIncludeWorking": canIncludeWorking, "workingPreference": workingPreference,
+            "baseAhead": !tip.isEmpty && tip == ancestor && target != ancestor,
             "files": files.filter { $0.status != " " || !$0.content.isEmpty }.map { $0.json }, "warnings": warnings,
             "skipped": files.compactMap(\.skipped)
         ]

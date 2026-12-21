@@ -112,10 +112,18 @@ kbd { font:11px -apple-system,sans-serif; opacity:.72; }
 @keyframes open-projects { from { opacity:0; transform:translateY(-4px) scale(.985); } }
 .verb.get { color:#07775b; background:#ddf5eb; }
 .compare,.branch,.working { display:flex; align-items:center; gap:7px; }
-.compare { font:12px var(--mono); border:1px solid #dfe5e8; border-radius:8px; min-width:0; margin:0 7px; padding:2px 3px 2px 11px; color:#73828c; }
-.branch { color:var(--accent); min-width:0; max-width:19vw; }
-.compare button { max-width:14vw; color:#233541; padding:6px 8px; opacity:1; }
+.compare { font:12px var(--mono); border:1px solid #dfe5e8; border-radius:8px; min-width:0; margin:0 7px; padding:2px 3px; color:#73828c; gap:2px; }
+.compare button { max-width:19vw; color:#233541; padding:6px 8px; opacity:1; }
+.compare .branch { color:var(--accent); }
+.compare .swap { flex:none; width:28px; height:26px; padding:0; border-radius:6px; color:#546879; background:#f1f5f7; }
+.compare .swap:hover:not(:disabled) { color:var(--accent); background:var(--mint); }
+.compare .swap:disabled { background:transparent; opacity:.45; }
+@media (prefers-reduced-motion:no-preference) {
+  .compare .swap svg { transition:transform .2s ease; }
+  .compare .swap:hover:not(:disabled) svg { transform:rotate(180deg); }
+}
 .working { cursor:pointer; white-space:nowrap; margin-right:5px; }
+.working.unavailable { color:var(--muted); cursor:help; }
 input[type=checkbox] { accent-color:var(--accent); width:15px; height:15px; margin:0; }
 .panes { display:grid; grid-template-columns:var(--side) minmax(0,1fr) 0 min(var(--detail),56vw); flex:1; min-height:0; }
 aside,#canvas,#detail { display:flex; flex-direction:column; min-width:0; min-height:0; }

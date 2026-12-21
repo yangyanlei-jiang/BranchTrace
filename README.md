@@ -4,7 +4,7 @@
 
 **[Download for macOS (.dmg)](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-Install-macOS.dmg)** · **[Download for Windows x64](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-Windows-x64.zip)** · [macOS ZIP](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-macOS.zip) · [ZIP checksums](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/SHA256SUMS) · [All releases](https://github.com/yangyanlei-jiang/BranchTrace/releases)
 
-**Review Git changes by following calls from an API endpoint.** BranchTrace is a local macOS and Windows app that maps the changes on your current branch to the functions and methods they affect.
+**Review Git changes by following calls from an API endpoint.** BranchTrace is a local macOS and Windows app that maps the changes on a selected branch to the functions and methods they affect.
 
 Suppose an order endpoint stays the same, but a branch changes both coupon discounts and stock reservations. In the built-in example, start at `POST /api/orders`, follow `OrderController.store()` to `OrderService.create()`, then click `discount()` or `reserve()` to inspect each diff. Unchanged methods stay in the graph so you can follow the whole path.
 
@@ -41,7 +41,7 @@ cd BranchTrace
 open build/BranchTrace.app
 ```
 
-Packaging requires Python 3.11+ and pip. Run `./package.sh` to fetch [pinned packaging tools](Tools/installer-requirements.txt) into a temporary folder and create the drag-to-Applications installer. It verifies the app inside both archives and writes the DMG, ZIP and `SHA256SUMS` to `build/`. Pushing a tag such as `v0.1.3` matching both [Info.plist](Resources/Info.plist) and the [Windows project](Windows/BranchTrace.csproj) starts the [release workflow](.github/workflows/release.yml). Use **Run workflow** on the Actions page to check packaging without publishing. After publishing, update the version and ZIP checksum in the [Homebrew cask](Casks/branchtrace.rb) using the new release’s `SHA256SUMS`.
+Packaging requires Python 3.11+ and pip. Run `./package.sh` to fetch [pinned packaging tools](Tools/installer-requirements.txt) into a temporary folder and create the drag-to-Applications installer. It verifies the app inside both archives and writes the DMG, ZIP and `SHA256SUMS` to `build/`. Pushing a tag such as `v0.1.4` matching both [Info.plist](Resources/Info.plist) and the [Windows project](Windows/BranchTrace.csproj) starts the [release workflow](.github/workflows/release.yml). Use **Run workflow** on the Actions page to check packaging without publishing. After publishing, update the version and ZIP checksum in the [Homebrew cask](Casks/branchtrace.rb) using the new release’s `SHA256SUMS`.
 
 ## Install on Windows
 
@@ -53,15 +53,15 @@ To build from source on Windows with the .NET 10 SDK and PowerShell 7, run `./Wi
 
 ## Updates
 
-Starting with 0.1.3, BranchTrace checks the public GitHub Releases API at startup. Select **Check for updates** on the start screen or in Help to check again. You decide whether to download, verify the file size and SHA-256 from GitHub, then install and restart. Restarting clears session watches. The app must be in a writable folder. For Homebrew, use the upgrade command above to keep its recorded version in sync. Install 0.1.3 manually if you are upgrading from an older version.
+Starting with 0.1.3, BranchTrace checks the public GitHub Releases API at startup. Select **Check for updates** on the start screen or in Help to check again. You decide whether to download, verify the file size and SHA-256 from GitHub, then install and restart. Restarting clears session watches. The app must be in a writable folder. For Homebrew, use the upgrade command above to keep its recorded version in sync. If you use a version earlier than 0.1.3, install the latest release manually.
 
 ## Explore a change
 
 On Windows, use Ctrl in place of ⌘. Press `Ctrl+Shift+O` for a single file.
 
 1. **Open a repository.** Click **Try example**, press `⌘O`, or drop a trusted project folder or file onto the window. BranchTrace finds the Git root and focuses a dropped file if it changed. Click the project name in the toolbar to switch to a recent repository or choose **Add project**. Press Escape to keep the current graph.
-2. **Choose a base.** Click the name to the right of your current branch. Select a local branch or an existing remote-tracking branch. BranchTrace compares from the common ancestor and leaves your current branch checked out.
-3. **Set the scope.** With **Working tree** enabled, the comparison includes the combined result of commits, staged changes, unstaged edits and untracked files. Turn it off to stop at `HEAD`.
+2. **Choose either branch.** The left side is the source, and the right side is the base. Click either name to search local and remote-tracking branches. Click **⇄** to swap them. The graph shows the left branch’s changes since the common ancestor. Your checkout stays in place. For example, to review a colleague’s work while on `main`, choose `origin/feature` on the left and `main` on the right.
+3. **Set the scope.** When the checked-out branch or `HEAD` is on the left, **Working tree** includes staged, unstaged and untracked edits. Choose another source to review its committed files. Switching back restores your checkbox preference. Double-clicking a line opens your IDE at the local file, which can differ from the selected branch.
 4. **Find an entry point.** Select one under **Traces** or press `⌘F` to search for a route, function or file. Drag the canvas to pan and use the zoom controls to change the scale.
 5. **Inspect a node.** Click a node to see its diff and source on the right. Green borders mark changes, gray borders mark unchanged steps and dashed lines indicate file references. Switch to **Files** to review all changed files. Press `⌘R` to refresh or `⌘0` to return to the start screen.
 

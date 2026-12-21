@@ -20,12 +20,15 @@ public static class Repository
         "node_modules", "venv", "dist", "build", "target", "coverage", "Pods", "DerivedData"
     };
 
-    public static Dictionary<string, object> Snapshot(string input, string? baseRef, bool working, HashSet<string> extensions)
+    public static Dictionary<string, object> Snapshot(string input, string? baseRef, bool working, HashSet<string> extensions) =>
+        Snapshot(input, baseRef, working, extensions, null);
+
+    public static Dictionary<string, object> Snapshot(string input, string? baseRef, bool working, HashSet<string> extensions, string? source)
     {
         string path = LocalPath(input);
         bool folder = CheckedAttributes(path).HasFlag(FileAttributes.Directory);
         var reader = new Reader(folder ? path : Path.GetDirectoryName(path)!);
-        return reader.Load(baseRef, working, extensions, folder ? null : path);
+        return reader.Load(baseRef, working, extensions, folder ? null : path, source);
     }
 
     private static string LocalPath(string path)
@@ -222,7 +225,7 @@ public static class Repository
         private string Line(params string[] args) => Utf8.GetString(Git(args)).TrimEnd('\r', '\n');
         private string Maybe(params string[] args) => Utf8.GetString(Git(args, optional: true)).TrimEnd('\r', '\n');
 
-        public Dictionary<string, object> Load(string? baseRef, bool working, HashSet<string> extensions, string? focus)
+        public Dictionary<string, object> Load(string? baseRef, bool working, HashSet<string> extensions, string? focus, string? source)
         {
             root = LocalPath(Line("rev-parse", "--show-toplevel"));
             CheckedAttributes(root);
@@ -254,39 +257,53 @@ public static class Repository
                 string parent = Maybe("rev-parse", "--verify", "-q", head + "~1");
                 if (parent != "") ids["HEAD~1"] = parent;
             }
-            var main = new[] { remoteDefault, "main", "origin/main", "master", "origin/master", "develop", "origin/develop", "trunk" }
-                .FirstOrDefault(ids.ContainsKey);
-            var auto = main != null && main != branch && main != "origin/" + branch ? main : ids.ContainsKey("HEAD~1") ? "HEAD~1" : "HEAD";
-            var selected = head == "" ? "HEAD" : baseRef ?? auto;
-            if (!ids.TryGetValue(selected, out string? target)) throw new IOException("The selected comparison base no longer exists.");
-
-            // Only immutable IDs obtained from Git are used in revision arguments.
-            string ancestor;
-            if (head == "")
+            else
             {
                 ids.Clear();
                 ids["HEAD"] = "";
+            }
+            var main = new[] { remoteDefault, "main", "origin/main", "master", "origin/master", "develop", "origin/develop", "trunk" }
+                .FirstOrDefault(ids.ContainsKey);
+            var auto = main != null && main != branch && main != "origin/" + branch ? main : ids.ContainsKey("HEAD~1") ? "HEAD~1" : "HEAD";
+            var current = ids.TryGetValue(branch, out var checkedOut) && checkedOut == head ? branch : "HEAD";
+            source ??= current;
+            if (!ids.TryGetValue(source, out string? left)) throw new IOException("分析分支已不存在，请重新选择分支。");
+            var selected = head == "" ? "HEAD" : baseRef ?? auto;
+            if (!ids.TryGetValue(selected, out string? target)) throw new IOException("比较基准已不存在，请重新选择仓库或基准分支。");
+
+            // Two refs can point at the same commit. Only the checked-out ref owns local edits.
+            bool canIncludeWorking = source == current || source == "HEAD";
+            bool includeWorking = working && canIncludeWorking;
+
+            // Only immutable IDs obtained from Git are used in revision arguments.
+            string ancestor;
+            if (left == "")
+            {
                 ancestor = Line("hash-object", "-t", "tree", "--stdin");
                 warnings.Add("当前分支还没有提交，使用空目录作为比较基准。");
             }
-            else if (target == head || selected == "HEAD~1") ancestor = target;
-            else if ((ancestor = Maybe("merge-base", head, target)) == "") throw new IOException("No common ancestor in the local history.");
-            if (working || head != "")
+            else if (target == left) ancestor = target;
+            else if ((ancestor = Maybe("merge-base", left, target)) == "")
+                throw new IOException("两个分支没有可用的共同祖先，请选择其他基准或检查浅克隆历史。");
+            if (includeWorking || left != "")
             {
-                Changes(ancestor, working ? null : head);
-                if (working) Untracked();
+                string? revision = includeWorking ? null : left;
+                Changes(ancestor, revision);
+                if (includeWorking) Untracked();
                 if (files.Count != 0)
                 {
-                    Context(working ? null : head, extensions);
-                    Contents(working);
+                    Context(revision, extensions);
+                    Contents(includeWorking);
                 }
             }
-            string shortHead = head[..Math.Min(8, head.Length)];
             var result = new Dictionary<string, object> {
                 ["root"] = root.Replace('\\', '/'), ["name"] = Path.GetFileName(root),
-                ["branch"] = branch == "" ? shortHead : branch, ["head"] = shortHead,
-                ["mergeBase"] = head == "" ? "" : ancestor[..8], ["base"] = selected,
-                ["refs"] = ids.Keys.Order(StringComparer.Ordinal).ToArray(), ["includeWorking"] = working,
+                ["branch"] = branch == "" ? head[..Math.Min(8, head.Length)] : branch,
+                ["source"] = source, ["head"] = left[..Math.Min(8, left.Length)],
+                ["mergeBase"] = left == "" ? "" : ancestor[..8], ["base"] = selected,
+                ["refs"] = ids.Keys.Order(StringComparer.Ordinal).ToArray(), ["includeWorking"] = includeWorking,
+                ["canIncludeWorking"] = canIncludeWorking, ["workingPreference"] = working,
+                ["baseAhead"] = left != "" && left == ancestor && target != ancestor,
                 ["warnings"] = warnings,
                 ["files"] = files.Where(f => f.Changed || f.Content.Length > 0).Select(f => f.Json()).ToList(),
                 ["skipped"] = files.Where(f => f.Skip != null).Select(f => new { path = f.Path, reason = f.Skip, changed = f.Changed, bytes = f.Bytes }).ToArray()

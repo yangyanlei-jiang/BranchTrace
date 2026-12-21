@@ -111,7 +111,7 @@ function analyze(data, demo=false, exampleNode) {
 
 function display({data,demo,exampleNode},graph) {
   if (S.full && data.focusPath) setFull(false);
-  const preserve = !$('#desk').hidden && S.demo===demo && S.data?.root === data.root;
+  const preserve = !$('#desk').hidden && S.demo===demo && S.data?.root === data.root && S.data?.source===data.source;
   const prior = preserve && S.index.get(S.selected);
   const sameRepo=preserve && S.data.branch===data.branch;
   S.demo = demo;
@@ -160,6 +160,10 @@ function display({data,demo,exampleNode},graph) {
 }
 function toolbar() {
   const d = S.data;
+  const source = d.source ?? d.branch;
+  const canWork = d.canIncludeWorking !== false;
+  const workingHint = canWork ? tr('包括暂存、未暂存及未跟踪文件的最终内容')
+    : tr('仅当左侧为当前分支或 HEAD 时可包含工作区') + ' · ' + d.branch;
   const sum = S.changed.reduce((a,f)=>({additions:a.additions+f.additions,deletions:a.deletions+f.deletions}), {additions:0,deletions:0});
   $('#toolbar').innerHTML = `
     <button class="brand" data-act="home" title="${tr('起始页 ⌘0')}">${logo}<span>BranchTrace</span></button>
@@ -172,13 +176,15 @@ function toolbar() {
       <div id="projects" role="menu" aria-label="${tr('切换项目')}" hidden></div>
     </div>
     <div class="compare">
-      <span class="branch" title="${tr('当前分支')} ${h(d.branch)}">${icon('branch',15)}<b class="clip">${h(d.branch)}</b></span>
-      ${icon('right',15)}
+      <button class="branch" title="${tr('分析分支')} · ${h(source)}" data-act="compareSource" ${S.demo?'disabled':''}>
+        ${icon('branch',15)}<b class="clip">${h(source)}</b>${S.demo?'':icon('down',13)}
+      </button>
+      ${S.demo?icon('right',15):`<button class="swap" data-act="swap" title="${tr('交换左右分支')}" aria-label="${tr('交换左右分支')}" ${source===d.base?'disabled':''}>${icon('swap',16)}</button>`}
       <button title="${tr('比较基准')} ${h(d.base)}" data-act="base" ${S.demo?'disabled':''}><span class="clip">${h(d.base)}</span>${S.demo?'':icon('down',13)}</button>
     </div>
     <span class="spacer"></span>
     ${S.demo ? `<button data-act="choose" class="primary">${icon('folder')}${tr('关联 Git 仓库')}</button>` :
-    `<label class="working" title="${tr('包括暂存、未暂存及未跟踪文件的最终内容')}"><input type="checkbox" id="working" ${d.includeWorking?'checked':''}>${tr('包含工作区')}</label>
+    `<label class="working${canWork?'':' unavailable'}" title="${h(workingHint)}"><input type="checkbox" id="working" ${d.includeWorking?'checked':''} ${canWork?'':'disabled'}>${tr('包含工作区')}</label>
     ${actionButton('refresh','refresh',tr('刷新分析 ⌘R'))}${actionButton('choose','folder',tr('打开其他仓库 ⌘O'))}`}
     ${languageButton()}${actionButton('help','help',tr('使用说明'))}
   `;
@@ -186,7 +192,7 @@ function toolbar() {
   $('#status').innerHTML = `<span class="ok">${icon('check',14)}${S.demo?tr('示例仓库'):tr('本地分析完成')}</span>
     <span>${amount(S.changed.length,"file","个文件")} ${stats(sum)}</span> <span>${amount(S.entries.filter(n=>n.route).length,"endpoint","个接口")}</span>
     ${S.noticeCount ? `<button class="warning" data-act="warnings">${icon('warn',14)}${amount(S.noticeCount,"note","条提示")}</button>` : ''}
-    <span class="spacer"></span><span title="${tr('共同祖先 → 当前提交')}" class="hash">${h(d.mergeBase || tr('空目录'))} → ${h(d.head || tr('未提交'))}</span><span>${icon('lock',12)}${tr('本地只读')}</span>`;
+    <span class="spacer"></span><span title="${tr('共同祖先 → 左侧提交')} · ${h(source)}" class="hash">${h(d.mergeBase || tr('空目录'))} → ${h(d.head || tr('未提交'))}</span><span>${icon('lock',12)}${tr('本地只读')}</span>`;
 }
 function closeProjects(restoreFocus=false) {
   const menu = $('#projects');
@@ -247,20 +253,20 @@ document.addEventListener('keydown',e=>{
   const step = e.key==='ArrowUp' ? -1 : 1;
   items[e.key==='Home' ? 0 : e.key==='End' ? items.length-1 : (index+step+items.length)%items.length].focus();
 },true);
-function refresh(base=S.data?.base,working=S.data?.includeWorking) {
+function refresh({source=S.data?.source,base=S.data?.base,working=S.data?.workingPreference ?? S.data?.includeWorking}={}) {
   if (S.demo || !S.data || $('#desk').hidden || S.busy) return;
-  send('refresh',{base,working});
+  send('refresh',{source,base,working});
 }
-function bases() {
-  dialog(tr('选择比较基准'),`<p>${tr('从所选分支与当前分支的共同祖先开始比较。切换基准不会切换分支。')}</p>
+function chooseRef(side) {
+  dialog(tr(side==='source'?'选择分析分支':'选择比较基准'),`<p>${tr('显示左侧分支从共同祖先以来的改动。选择或交换分支不会改变工作区。')}</p>
     <input id="refFilter" type="search" placeholder="${tr('搜索本地或远程分支')}" autocomplete="off" spellcheck="false">
     <div id="refs"></div>`);
   function filter() {
     const q=$('#refFilter').value.toLowerCase();
     $('#refs').innerHTML = S.data.refs.map((ref,i)=>({ref,i})).filter(({ref})=>ref.toLowerCase().includes(q)).slice(0,300).map(({ref,i})=>
-      `<button class="row" data-act="ref" data-index="${i}">${icon('branch',15)}<span class="clip">${h(ref)}</span>
+      `<button class="row" data-act="ref" data-side="${side}" data-index="${i}" title="${h(ref)}">${icon('branch',15)}<span class="clip">${h(ref)}</span>
       <small>${ref==='HEAD'?tr('当前提交'):ref==='HEAD~1'?tr('上一次提交'):ref===S.data.branch?tr('当前分支'):''}</small>
-      <span class="spacer"></span>${ref===S.data.base?icon('check'):''}</button>`).join('') || `<p>${tr('没有匹配的分支')}</p>`;
+      <span class="spacer"></span>${ref===S.data[side]?icon('check'):''}</button>`).join('') || `<p>${tr('没有匹配的分支')}</p>`;
   }
   $('#refFilter').oninput = filter;
   $('#refFilter').focus();
@@ -293,12 +299,12 @@ function sidebar() {
 function guide() {
   const sections = language==='en' ? [
     ['1  Open a trusted repository','Drop a folder or file into the window or press ⌘O. BranchTrace locates the Git root automatically. Click the project name in the toolbar to switch or add projects. Clear recent paths on the home screen.'],
-    ['2  Choose a base','The current branch is on the left. The base on the right determines the common ancestor. Compare with HEAD and enable Working tree to isolate uncommitted edits. Press ⌘R to refresh.'],
+    ['2  Compare branches','Choose either branch or use ⇄ to swap them. The graph shows changes on the left since the common ancestor with the right. Working tree is available only for the checked-out branch or HEAD on the left. Press ⌘R to refresh.'],
     ['3  Follow a call','Select a route, or choose a file and use the two menus above its graph to explore callers and methods. Click a node to see its diff and source. Use ⌘F to search. Drag to pan and pinch to zoom. Press Esc to exit the full-screen graph.'],
     ['Reading the graph','Green marks changed nodes. Dashed amber lines indicate possible runtime dispatch. Dotted links show imports. Static analysis may miss dynamic calls or resolve similar names incorrectly. All changes remain available under Files.']
   ] : [
     ['1　关联可信的本地仓库','将项目文件或文件夹拖入窗口，或按 ⌘O 选择。应用会自动定位 Git 根目录。点击顶部项目名称即可切换或新增项目。可在起始页清空最近打开的记录。'],
-    ['2　确认比较范围','顶部左侧是当前分支，右侧是比较基准。默认从共同祖先开始。选择 HEAD 并勾选「包含工作区」可单看未提交的内容。按 ⌘R 刷新。'],
+    ['2　选择比较分支','点击左右分支名分别选择，点 ⇄ 互换。链路图展示左侧分支从共同祖先以来的改动。左侧为当前检出的分支或 HEAD 时，可以勾选「包含工作区」。按 ⌘R 刷新。'],
     ['3　沿调用链查看差异','从入口进入，或选择文件，通过图上方的两个菜单切换入口与方法。点击节点查看对应的差异与源码。按 ⌘F 搜索，拖动空白处平移，双指捏合缩放，按 Esc 退出画布全屏。'],
     ['如何读图','绿色表示有改动，橙色虚线表示可能的运行时版本分派，点线表示文件引用。动态调用、依赖注入和同名方法可能导致遗漏或误判。文件列表保留所有变更。']
   ];
@@ -329,8 +335,12 @@ function action(act,el) {
     case 'refresh': refresh(); break;
     case 'help': guide(); break;
     case 'plugins': pluginList(); break;
-    case 'base': if(!S.demo) bases(); break;
-    case 'ref': refresh(S.data.refs[i]); break;
+    case 'compareSource': if(!S.demo) chooseRef('source'); break;
+    case 'base': if(!S.demo) chooseRef('base'); break;
+    case 'swap':
+      if (!S.demo && S.data.source!==S.data.base) refresh({source:S.data.base,base:S.data.source});
+      break;
+    case 'ref': refresh({[el.dataset.side]:S.data.refs[i]}); break;
     case 'warnings': analysisNotes(); break;
     case 'search': if(!$('#desk').hidden){ $('#search').focus(); $('#search').select(); } break;
     case 'entries': case 'files': S.mode=act; sidebar(); $('#items .current')?.scrollIntoView({block:'nearest'}); break;
@@ -382,7 +392,7 @@ document.addEventListener('change',e=>{
   if (e.target.id==='fileEntry') chooseFile(S.scope.path,S.scope.method,e.target.value);
   if (e.target.id==='fileMethod') chooseFile(S.scope.path,e.target.value,S.active);
   if (e.target.id==='working') {
-    refresh(S.data.base,e.target.checked);
+    refresh({working:e.target.checked});
     e.target.checked=S.data.includeWorking;
   }
 });
