@@ -1,14 +1,16 @@
 # BranchTrace
 
-**从接口出发，沿着调用链查看当前 Git 分支的改动。** BranchTrace 是一款在 Mac 上本地运行的代码审查工具。
+**English** · [简体中文](README.zh-CN.md)
 
-例如，下单接口本身没改，折扣计算和库存预留却都变了。打开内置示例，选择 `POST /api/orders`，就能沿着 `OrderController.store()` 找到 `OrderService.create()`，再分别查看 `discount()` 和 `reserve()` 的差异。图中会保留串联这些改动的未修改方法。
+**Review Git changes by following calls from an API endpoint.** BranchTrace is a local macOS app that maps the changes on your current branch to the functions and methods they affect.
 
-![BranchTrace 示例](docs/preview.png)
+Suppose an order endpoint stays the same, but a branch changes both coupon discounts and stock reservations. In the built-in example, start at `POST /api/orders`, follow `OrderController.store()` to `OrderService.create()`, then click `discount()` or `reserve()` to inspect each diff. Unchanged methods stay in the graph so you can follow the whole path.
 
-## 在 Mac 上运行
+![An order endpoint branching into discount and stock changes, with the selected method’s diff on the right](docs/preview.png)
 
-需要 macOS 13 或更高版本，以及提供 Git 和 Swift 编译器的 Xcode 或 Xcode 命令行工具。首次安装命令行工具可运行 `xcode-select --install`。安装完成后执行以下命令。
+## Run on macOS
+
+BranchTrace requires macOS 13 or later. Xcode or the Xcode Command Line Tools provide Git and the Swift compiler. To install the command line tools, run `xcode-select --install` first.
 
 ```sh
 git clone https://github.com/yangyanlei-jiang/BranchTrace.git
@@ -17,37 +19,37 @@ cd BranchTrace
 open build/BranchTrace.app
 ```
 
-构建脚本生成同时支持 Apple Silicon 和 Intel 的通用应用，使用本地 ad hoc 签名，未经 Apple 公证。当前仅提供 macOS 版本。
+The build produces a universal app for Apple Silicon and Intel Macs. It uses a local ad hoc signature and has no Apple notarization. The first release supports macOS only. The app interface is in Simplified Chinese.
 
-## 查看一条链路
+## Explore a change
 
-1. 在起始页点「体验示例」，或用 `⌘O` **关联本地 Git 仓库**。请选择可信的仓库目录或其子目录。
-2. 点顶部当前分支旁的名称，**选择比较基准**。可以选本地分支或已有的远端跟踪分支。BranchTrace 从两个分支的共同祖先开始比较，当前检出的分支保持不变。
-3. 默认勾选「**包含工作区**」，展示已提交、已暂存、未暂存和未跟踪文件合并后的最终变化。取消勾选后，只看截至 `HEAD` 的提交内容。
-4. 在左侧**选择入口**，或用 `⌘F` 搜索接口、函数和文件。拖动画布空白处平移，用缩放按钮调整视野。
-5. **点击节点**，在右侧查看对应的差异与源码。也可以切换到左侧「文件」，按变更文件逐个检查。修改代码后按 `⌘R` 重新分析，按 `⌘0` 返回起始页。
+1. **Open a repository.** Click **体验示例** to explore the example, or press `⌘O` to select a trusted local Git repository or a folder inside it.
+2. **Choose a base.** Click the name to the right of your current branch. Select a local branch or an existing remote-tracking branch. BranchTrace compares from the common ancestor and leaves your current branch checked out.
+3. **Set the scope.** With **包含工作区** enabled, the comparison includes the combined result of commits, staged changes, unstaged edits and untracked files. Turn it off to stop at `HEAD`.
+4. **Find an entry point.** Select one under **入口** or press `⌘F` to search for a route, function or file. Drag the canvas to pan and use the zoom controls to change the scale.
+5. **Inspect a node.** Click a node to see its diff and source on the right. Green borders mark changes, gray borders mark unchanged steps and dashed lines indicate file references. Switch to **文件** to review all changed files. Press `⌘R` to refresh or `⌘0` to return to the start screen.
 
-| 想看什么 | 比较基准 | 包含工作区 |
+| Review goal | Base | Include working tree (包含工作区) |
 | --- | --- | --- |
-| 当前分支相对主分支已提交的改动 | `main` 或 `origin/main` | 关闭 |
-| 最近一次提交相对第一父提交的改动 | `HEAD~1` | 关闭 |
-| 仅看尚未提交的改动 | `HEAD` | 开启 |
+| Committed changes on a feature branch since it diverged from main | `main` or `origin/main` | Off |
+| Latest commit against its first parent | `HEAD~1` | Off |
+| Uncommitted changes only | `HEAD` | On |
 
-应用优先识别 `origin` 的默认分支和常用主分支名。当前已在主分支上或无法识别主分支时，默认选 `HEAD~1`。没有父提交时选 `HEAD`，没有任何提交时从空目录开始比较。
+BranchTrace checks the default branch of `origin` and common main branch names. If you're already on the main branch, or none is recognized, it defaults to `HEAD~1`. With no parent commit it uses `HEAD`. An empty repository starts from an empty tree.
 
-## 语言插件
+## Language plugins
 
-内置 PHP / Laravel、JavaScript、TypeScript 和 Vue 插件。Vue 插件分析 `<script>` 与 `<script setup>`。点「语言插件」可查看已加载的插件。没有匹配插件的文本文件仍可按文件查看差异。
+The app includes plugins for **PHP / Laravel, JavaScript, TypeScript and Vue**. The Vue plugin reads both `<script>` and `<script setup>`. Open **语言插件** to see which plugins loaded. You can still inspect file diffs for text files without a matching plugin.
 
-要支持新语言，可在 [Web/plugins](Web/plugins) 中添加插件，注册扩展名并提供定义和引用的识别规则，再重新构建应用。详见[插件开发指南](PLUGINS.md)。
+To add a language, place a plugin in [Web/plugins](Web/plugins), register its file extensions, define how to find symbols and references, and rebuild the app. The [plugin guide](PLUGINS.md) includes a working example and an API reference in Chinese.
 
-## 隐私与分析边界
+## Privacy and analysis limits
 
-- 分析在本机完成，无需登录 GitHub。应用只读访问仓库，不拉取远端、不上传源码、不修改工作区或暂存区。起始页最多记录六个最近打开的仓库路径，可点「清空记录」移除。
-- 只加载随应用构建的插件。分析时禁用 Git 外部差异工具、文本转换和自定义清理过滤器。使用 Git LFS 或自定义过滤器时，结果可能与终端中的 Git 差异有出入。
-- 连线由静态分析推断。动态调用、依赖注入、同名方法和复杂路径别名可能导致遗漏或误判。多个方法也可能共用同一段 Git 补丁。找不到入口的改动可在「独立改动」或「文件」中查看。
-- 默认跳过常见依赖和构建目录中的未跟踪文件及未修改源码。每次最多展示 1,200 个变更文件，含上下文共扫描最多 3,500 个文件。源码上限为每个 256 KiB、合计 12 MiB，补丁上限为每个 512 KiB、合计 8 MiB。遇到截断时请查看底部提示。
+- Analysis runs locally without a GitHub account. BranchTrace reads the repository without fetching remote changes, uploading code or modifying the working tree or index. It remembers up to six recent repository paths. Choose **清空记录** on the start screen to remove them.
+- Only plugins bundled with the app run. BranchTrace disables Git external diff tools, text conversion and custom clean filters. Repositories using Git LFS or custom filters may show different diffs from the Git CLI.
+- The graph uses static analysis. Dynamic calls, dependency injection, duplicate names and complex path aliases can produce missing or incorrect links. Multiple methods may share one Git diff hunk. Look under **独立改动** or **文件** for changes without an identified entry point.
+- The scan skips untracked files and unchanged source in common dependency and build directories. It displays up to 1,200 changed files and scans up to 3,500 files including context. Source is limited to 256 KiB per file and 12 MiB total. Patches are limited to 512 KiB per file and 8 MiB total. Check the status bar for truncation warnings.
 
-## 许可
+## License
 
-BranchTrace 按 [MIT + NO CLAUDE（MITNC-1.0）](LICENSE) 公开源码。该许可证在标准 MIT 条款基础上增加了特定主体的使用限制及再分发要求，属于源码可见（source-available）许可，不符合 OSI 的开源定义。使用和再分发前请阅读完整许可条款。
+BranchTrace is available under [MIT + NO CLAUDE (MITNC-1.0)](LICENSE). The license adds exclusions for specific parties and conditions on redistribution. These restrictions place it outside the OSI Open Source Definition. Read the full terms before using or redistributing the source.
