@@ -32,7 +32,7 @@
       rows.add(d.line);
     }
     for (const d of declarations) if (shared.has(d.line) && d.end - d.index < 256) {
-      d.value = JSON.stringify(tokens.slice(d.index, d.end + 1).map(t=>[t.v, t.literal]));
+      d.value = JSON.stringify(tokens.slice(d.valueIndex ?? d.index, d.end + 1).map(t=>[t.v, t.literal]));
     }
     file.bindings = bindings;
     file.declarations = declarations;
@@ -115,8 +115,11 @@
         }
         return target?.localConstants.get(member('',binding.name || name));
       } else if (lang === 'js' && binding) {
-        if (receiver && binding.name) return;
         const target = file.imports.get(receiver || name)?.target;
+        if (binding.name === 'default' && target?.bindings?.defaultName) {
+          return target.localConstants?.get(member('',target.bindings.defaultName));
+        }
+        if (receiver && binding.name && binding.name !== 'default') return;
         return target?.localConstants?.get(member('',binding.name || name));
       }
     }
@@ -129,7 +132,7 @@
       const t = lex(file.source, file.syntax);
       if (!t) continue;
       const at = i => t[i]?.v, stack = [], defs = new Map(file.declarations.map(d=>[d.index,d]));
-      const ranges = new Map(file.declarations.filter(d => !d.local).map(d=>[d.node,d]));
+      const ranges = file.declarations.filter(d => !d.local);
       const shadow = new Map(), parent = new Map(), lang = file.syntax;
       const methods = file.symbols.filter(n => n.kind !== 'constant');
       const active = [];
@@ -182,7 +185,7 @@
               lang === 'java' && t[i-1]?.id && !['return','throw','case','yield'].includes(prev) && ['=',';'].includes(at(i+1))) hide(node, v);
         }
       }
-      let cursor = 0;
+      let cursor = 0, range = 0;
       for (let i = 0; i < t.length; i++) {
         const { line, v, id } = t[i];
         if (!id || defs.has(i) || (!names.has(v) && !file.bindings.aliases.has(v)) || at(i+1) === '(' || file.bindings.ignored.has(i)) continue;
@@ -190,19 +193,15 @@
             !(lang === 'php' && at(i-1) === '::') && !(lang === 'js' && (!file.bindings.aliases.has(v) || file.bindings.aliases.get(v)?.name))) continue;
         if (lang === 'js' && at(i+1) === ':' && ['{', ','].includes(at(i-1))) continue;
         if (['class','import','use','as','namespace','package','function','def','func','let','var','const'].includes(at(i-1))) continue;
-        while (cursor < file.symbols.length && file.symbols[cursor].line <= line) stack.push(file.symbols[cursor++]);
+        while (cursor < methods.length && methods[cursor].line <= line) stack.push(methods[cursor++]);
         while (stack.length && stack[stack.length-1].endLine < line) stack.pop();
-        let pos = stack.length - 1;
-        while (pos >= 0 && ranges.has(stack[pos])) {
-          const span = ranges.get(stack[pos]);
-          if (i >= span.index && i <= span.end) break;
-          pos--;
-        }
-        const from = stack[pos] || file.root;
+        while (range < ranges.length && ranges[range].end < i) range++;
+        const span = ranges[range], method = stack[stack.length-1];
+        const from = span && span.index <= i && (!method || method.line <= span.line) ? span.node : method || file.root;
         if (from === file.root && file.source && file.syntax !== 'php' && file.syntax !== 'go') {
           // A module import alone is not a use of the imported value.
           let j = i;
-          while (j > 0 && t[j-1].line === line && at(j-1) !== ';') j--;
+          while (j > 0 && i-j < 128 && t[j-1].line === line && at(j-1) !== ';') j--;
           if (['import', 'from', 'export', 'package'].includes(at(j))) continue;
         }
         const receiver = ['.', '::', '?.'].includes(at(i-1)) ? at(i-2) : '';

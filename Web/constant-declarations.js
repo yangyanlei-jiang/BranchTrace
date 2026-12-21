@@ -76,7 +76,8 @@ globalThis.constantDeclarations = function (file, tokens, define) {
       const start = ++i;
       i = stop(start, finish);
       // Omitted expressions in a group inherit the preceding spec (iota).
-      if (at(index) !== '_') define({ name: at(index), owner: '', index, end: start < finish ? i - 1 : index, local });
+      if (at(index) !== '_') define({ name: at(index), owner: '', index, end: start < finish ? i - 1 : index,
+        valueIndex: names.length > 1 && start < finish ? start : index, local });
     }
     return finish;
   }

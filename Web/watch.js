@@ -76,7 +76,7 @@ function track(node,name,color,redraw=true,key) {
     const active=watches[index];
     // A file view may be scoped to upstream paths only. Include the active
     // entry's other branches when they contain tracked downstream variables.
-    if (S.scope && active.steps.some(s=>!S.visible.has(s.id))) chooseEntry(S.active,node.id);
+    if ((S.scope || active.key!=null) && active.steps.some(s=>!S.visible.has(s.id))) chooseEntry(S.active,node.id);
     detail();
     markGraph();
   }
@@ -197,9 +197,11 @@ function watchAction(act,index) {
     return;
   }
   if (act==='unwatch') {
+    const constant=watches[index]?.key!=null;
     watches.splice(index,1);
     if (index<S.watch || S.watch===watches.length) S.watch--;
     if (!watches.length) S.watchOpen=false;
+    if (constant) chooseEntry(S.active,S.selected,S.tab==='file',S.scope);
   } else if (act==='watches') S.watchOpen=!S.watchOpen;
   else if (act==='watch') S.watch=index;
   detail(page);

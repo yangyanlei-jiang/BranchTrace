@@ -4,7 +4,7 @@ globalThis.constantImports = function (file, tokens) {
   'use strict';
   const aliases = new Map(), lang = file.plugin.id, ignored = new Set();
   const at = i => tokens[i]?.v;
-  let namespace = '';
+  let namespace = '', defaultName = '';
   function add(local, spec, name = '') {
     if (!local || !spec) return;
     const prior = aliases.get(local);
@@ -112,7 +112,7 @@ globalThis.constantImports = function (file, tokens) {
       if (at(j) !== 'from' || !tokens[j + 1]?.literal) return;
       const spec = tokens[j + 1].literal;
       for (let k = i; k <= j + 1; k++) ignored.add(k);
-      add(local, spec);
+      add(local, spec, 'default');
       add(group, spec);
       if (open) named(open, spec, 'as');
     } else if (at(i) === 'require' && at(i - 1) === '=' && at(i + 1) === '(' && at(i + 3) === ')') {
@@ -172,6 +172,8 @@ globalThis.constantImports = function (file, tokens) {
         ignored.add(i);
       }
     } else if (word === 'import' || word === 'require') javascript(i);
+    else if (word === 'export' && at(i+1) === 'default' && tokens[i+2]?.id &&
+        (!tokens[i+3] || at(i+3) === ';' || tokens[i+3].line > tokens[i+2].line)) defaultName = at(i+2);
   }
-  return { namespace, aliases, ignored };
+  return { namespace, aliases, ignored, defaultName };
 };

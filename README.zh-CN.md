@@ -2,9 +2,9 @@
 
 [English](README.md) · **简体中文**
 
-**[下载 macOS 安装包（DMG）](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-macOS.dmg)** · [ZIP 压缩包](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-macOS.zip) · [SHA-256 校验值](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/SHA256SUMS) · [全部版本](https://github.com/yangyanlei-jiang/BranchTrace/releases)
+**[下载 macOS 安装包（DMG）](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-macOS.dmg)** · **[下载 Windows x64 版](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-Windows-x64.zip)** · [macOS ZIP](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-macOS.zip) · [SHA-256 校验值](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/SHA256SUMS) · [全部版本](https://github.com/yangyanlei-jiang/BranchTrace/releases)
 
-**从接口出发，沿着调用链查看当前 Git 分支的改动。** BranchTrace 是一款在 Mac 上本地运行的代码审查工具。
+**从接口出发，沿着调用链查看当前 Git 分支的改动。** BranchTrace 是一款在 macOS 和 Windows 上本地运行的代码审查工具。
 
 例如，下单接口本身没改，折扣计算和库存预留却都变了。打开内置示例，选择 `POST /api/orders`，就能沿着 `OrderController.store()` 找到 `OrderService.create()`，再分别查看 `discount()` 和 `reserve()` 的差异。图中会保留串联这些改动的未修改方法。
 
@@ -41,9 +41,23 @@ cd BranchTrace
 open build/BranchTrace.app
 ```
 
-构建后运行 `./package.sh`，脚本会验证两个安装包中的应用，并在 `build/` 生成 DMG、ZIP 和 `SHA256SUMS`。推送与 [Info.plist](Resources/Info.plist) 中版本号一致的标签（如 `v0.1.1`）会触发[自动发布流程](.github/workflows/release.yml)。在 Actions 页面点击 **Run workflow** 只会验证打包，不会发布。发布后，用新版本的 `SHA256SUMS` 更新 [Homebrew 配置](Casks/branchtrace.rb) 中的版本号和 ZIP 校验值。
+构建后运行 `./package.sh`，脚本会验证两个安装包中的应用，并在 `build/` 生成 DMG、ZIP 和 `SHA256SUMS`。推送与 [Info.plist](Resources/Info.plist) 和 [Windows 项目](Windows/BranchTrace.csproj) 版本号一致的标签（如 `v0.1.3`）会触发[自动发布流程](.github/workflows/release.yml)。在 Actions 页面点击 **Run workflow** 只会验证打包，不会发布。发布后，用新版本的 `SHA256SUMS` 更新 [Homebrew 配置](Casks/branchtrace.rb) 中的版本号和 ZIP 校验值。
+
+## 在 Windows 上安装
+
+1. 支持 Windows 10、11 的 x64 版本。请安装 [Git for Windows](https://git-scm.com/download/win) 和 [Microsoft Edge WebView2 运行时](https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/)。安装包自带 .NET 运行时。
+2. 下载 [BranchTrace-Windows-x64.zip](https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-Windows-x64.zip)，将整个 **BranchTrace** 目录解压到可写位置。保留与 `BranchTrace.exe` 同级的 `Web` 目录及 `LICENSE`。
+3. 双击 **BranchTrace.exe**。此版尚未进行 Windows 代码签名。可用 PowerShell 运行 `Get-FileHash .\BranchTrace-Windows-x64.zip -Algorithm SHA256`，与同版本 `SHA256SUMS` 核对。
+
+从源码构建时，请安装 .NET 10 SDK 和 PowerShell 7，在仓库根目录运行 `./Windows/package.ps1`，便携版 ZIP 会生成到 `build/`。
+
+## 检查更新
+
+从 0.1.3 起，应用启动时会访问 GitHub 公开发布接口检查新版，不发送本地代码或仓库路径。在起始页或使用说明中也可点击「检查更新」。确认更新后，应用下载对应平台的 ZIP，核对 GitHub 提供的文件大小和 SHA-256，安装并重启。重启会清空当前追踪列表。请将应用放在可写位置。用 Homebrew 安装时，建议通过上面的升级命令保持版本记录同步。旧版本用户需要先手动安装 0.1.3。
 
 ## 查看一条链路
+
+Windows 上请把下文的 ⌘ 换成 Ctrl。按 `Ctrl+Shift+O` 可选择单个文件。
 
 1. 在起始页点「体验示例」，或用 `⌘O` **关联本地 Git 仓库**。可直接拖入可信的项目目录或其中的文件。应用自动定位 Git 根目录，并选中有改动的目标文件。点击顶栏项目名可直接切换最近的仓库，也可选择「新增项目」。按 Esc 关闭菜单并保留当前调用图。
 2. 点顶部当前分支旁的名称，**选择比较基准**。可以选本地分支或已有的远端跟踪分支。BranchTrace 从两个分支的共同祖先开始比较，当前检出的分支保持不变。
@@ -59,7 +73,13 @@ open build/BranchTrace.app
 
 应用优先识别 `origin` 的默认分支和常用主分支名。当前已在主分支上或无法识别主分支时，默认选 `HEAD~1`。没有父提交时选 `HEAD`，没有任何提交时从空目录开始比较。
 
-## 追踪方法和变量
+## 在 IDE 中定位代码
+
+双击源码或差异中的一行，即可打开工作区文件并跳转到对应行。删除行会定位到附近仍存在的行。示例文件和已删除的文件无法打开。点击代码标签旁的 **IDE**，可选择系统默认应用或指定编辑器，设置会保留。支持 VS Code、Cursor、JetBrains 系列和 Sublime Text，macOS 另支持 Xcode。如果系统默认应用无法按行跳转，请改选支持的 IDE。
+
+## 追踪方法、变量和常量
+
+- 在方法浮层或代码详情中选中常量，可查看定义、引用和简单的值传递。每项追踪可单独选色。图上用虚线标注常量引用。支持 PHP 类常量、Java 的 `static final`、Go 的 `const`、Python 模块常量和 JavaScript、TypeScript 的 `const` 等常见写法。
 
 - 选择文件后，用图上方的菜单切换入口和方法。橙色虚线表示可能的版本分派，无法据此确定实际请求使用的版本。
 - 点击节点查看新增、修改的方法，再选方法查看变量和直接调用方。蓝色边框标出调用方。点击画布右上角的全屏按钮进入全屏，按 Esc 退出。

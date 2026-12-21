@@ -71,10 +71,21 @@ function chooseEntry(id, focus, asFile=false, scope=null) {
   S.entryIDs = new Set(S.graph.entries);
   S.active = id;
   const layer = new Map(), queue = [], prev = new Map();
+  // Keep unchanged declarations searchable without filling each call graph
+  // with every constant used by its methods. Reveal the path on demand.
+  const reveal = new Set();
+  if (S.index.get(focus)?.contextOnly) reveal.add(focus);
+  for (const watch of watches) if (watch.key != null) {
+    for (const key of watch.byNode.keys()) if (S.index.get(key)?.contextOnly) reveal.add(key);
+  }
+  for (const key of reveal) {
+    for (const e of S.incoming.get(key)||[]) if (S.index.get(e.from)?.contextOnly) reveal.add(e.from);
+  }
   if (id) { layer.set(id,0); queue.push(id); }
   for (const from of queue) {
     for (const e of S.out.get(from)||[]) {
       if (layer.has(e.to)) continue;
+      if (S.index.get(e.to)?.contextOnly && !reveal.has(e.to)) continue;
       // In a file trace show only paths to the selected edits, plus local
       // callees. An entry that starts at the selected edit keeps its callees.
       if (scope && !scope.distances.has(e.to) && scope.distances.get(id)!==0) continue;

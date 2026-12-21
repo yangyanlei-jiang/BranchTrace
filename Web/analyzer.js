@@ -540,7 +540,11 @@
     // Include definitions used by these paths, without following unrelated
     // callers of unchanged constants back into the graph.
     for (const node of keep) {
-      for (const [to, edge] of forward.get(node) || []) if (edge.kind === 'constant') keep.add(to);
+      for (const [to, edge] of forward.get(node) || []) {
+        if (edge.kind !== 'constant' || keep.has(to) || to.kind !== 'constant') continue;
+        to.contextOnly = true;
+        keep.add(to);
+      }
     }
     const nodes = [...keep], edges = [], entries = [], reached = new Set();
     const visit = root => {
