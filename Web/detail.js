@@ -14,9 +14,28 @@ function highlight(code) {
   }
   return out+h(code.slice(pos));
 }
-function row(num,sign,content,cls='') {
-  return `<div data-line="${num}" class="code-row ${cls}"><span class="num">${num}</span><span class="sign">${sign}</span><code>${highlight(content)}</code></div>`;
+function row(num,sign,content,cls='',target=num) {
+  return `<div data-line="${num}" data-target="${target}" class="code-row ${cls}"><span class="num">${num}</span><span class="sign">${sign}</span><code>${highlight(content)}</code></div>`;
 }
+let pendingCodeLink;
+// Give a second click on a linked method time to select the source location.
+document.addEventListener('click',e=>{
+  const link=e.target.closest('.code-link');
+  if (!link || e.detail===0 || S.demo) return;
+  e.stopImmediatePropagation();
+  clearTimeout(pendingCodeLink);
+  if (e.detail===1) pendingCodeLink=setTimeout(()=>{if(link.isConnected) action('node',link);},320);
+},true);
+document.addEventListener('dblclick',e=>{
+  const row=e.target.closest('#detail .code-row[data-target]');
+  if (!row || !row.dataset.target || S.busy) return;
+  clearTimeout(pendingCodeLink);
+  const node=S.index.get(S.selected), file=node && S.files.get(node.path);
+  if (S.demo || !file || file.status==='D') return toast(tr('当前工作区没有可定位的文件。'));
+  const count=file.content?.split(/\r?\n/).length || Number(row.dataset.target);
+  const line=Math.max(1,Math.min(Number(row.dataset.target),count));
+  if (Number.isSafeInteger(line)) send('openEditor',{path:node.path,line});
+});
 function patchRows(file,n,all) {
   const sections=file.patch.replaceAll('\r\n','\n').replace(/\n$/, '').split(/^@@ /m);
   const head=sections.shift();
@@ -25,9 +44,10 @@ function patchRows(file,n,all) {
   sections.forEach((section,index)=>{
     if (!all && keys.size && !keys.has(index)) return;
     const [heading,...lines]=section.split('\n');
-    const nums=/^-(\d+)(?:,\d+)? \+(\d+)/.exec(heading);
+    const nums=/^-(\d+)(?:,\d+)? \+(\d+)(?:,(\d+))?/.exec(heading);
     if (!nums) return;
     let before=+nums[1],after=+nums[2];
+    if (nums[3]==='0') after++;
     // An added file may be one giant hunk spanning every method. Limit
     // the node view to this declaration while keeping the full file tab.
     const scope=!all && n.kind!=='file' && n.endLine && ['A','?','D'].includes(file.status);
@@ -36,11 +56,12 @@ function patchRows(file,n,all) {
     for (const line of lines) {
       if (!line) continue;
       const mark=line[0];
+      const target=mark==='\\'?'':after;
       const num=mark==='-'?before:mark==='\\'?'':after;
       if (mark!=='+' && mark!=='\\') before++;
       if (mark!=='-' && mark!=='\\') after++;
       if (scope && (num<n.line || num>n.endLine)) continue;
-      items.push(()=>row(num,mark==='-'?'−':h(mark),line.slice(1),mark==='+'?'add':mark==='-'?'del':''));
+      items.push(()=>row(num,mark==='-'?'−':h(mark),line.slice(1),mark==='+'?'add':mark==='-'?'del':'',target));
     }
   });
   if (!items.length) {
@@ -66,7 +87,7 @@ function detail(offset=0) {
   page=offset;
   const more=rows.length>500;
   const neighbors=[
-    ...(S.incoming.get(n.id)||[]).map(e=>({id:e.from,title:tr('上游'),e,caller:true})),
+    ...(S.incoming.get(n.id)||[]).map(e=>({id:e.from,title:e.kind==='constant'?tr('引用方'):tr('上游'),e,caller:true})),
     ...(S.out.get(n.id)||[]).map(e=>({id:e.to,title:edgeDescription(e.kind),e}))
   ];
   const callers=S.incoming.get(n.id)?.length||0;
@@ -76,7 +97,7 @@ function detail(offset=0) {
   $('#detail').innerHTML=`
     <div class="detailhead">
       <div class="detail-title"><h2>${tr('代码详情')}</h2>
-       ${callers?`<button data-act="callers" class="caller-button">${icon('branch',13)}${amount(callers,'caller','个调用方')}</button>`:''}
+       ${callers?`<button data-act="callers" class="caller-button">${icon('branch',13)}${incomingCount(n,callers)}</button>`:''}
        <span class="spacer"></span>
        ${S.full?actionButton('drawer','close',tr('收起代码')):''}${actionButton('copy','copy',tr('复制文件路径和行号'))}${!S.demo&&f.status!=='D'?actionButton('reveal','folder',tr('在访达中显示')):''}</div>
       <div class="detail-name">${icon(all?'file':glyph(n),18)}<strong class="clip" title="${h(label)}">${h(label)}</strong>
@@ -89,7 +110,7 @@ function detail(offset=0) {
       ${showDiff?`<button data-act="diff" class="${S.tab==='diff'?'on':''}">${tr('节点改动')}</button>`:''}
       ${fileTab?`<button data-act="fileTab" class="${all||(!showDiff&&!source)?'on':''}">${tr('文件差异')}</button>`:''}
       <button data-act="source" class="${source?'on':''}">${f.status==='D'?tr('删除前源码'):tr('源码')}</button>
-      <span class="spacer"></span>${actionButton('wrap','wrap',tr('自动换行'),S.wrap?'on':'')}
+      <span class="spacer"></span><button class="editor-settings" data-act="editorSettings" title="${tr('配置 IDE · 双击代码跳转至对应行')}" aria-label="${tr('配置 IDE · 双击代码跳转至对应行')}">IDE ${icon('down',12)}</button>${actionButton('wrap','wrap',tr('自动换行'),S.wrap?'on':'')}
     </div>
     <div class="codearea ${S.wrap?'wrapped':''}">
     ${f.note && f.patch && !source ? `<div class="notice">${h(diagnostic(f.note))}</div>`:''}

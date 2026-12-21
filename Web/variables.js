@@ -287,7 +287,7 @@
     return start;
   }
 
-  globalThis.traceVariable = (graph, files, nodeId, name) => {
+  globalThis.traceVariable = (graph, files, nodeId, name, constant = false) => {
     const result = { steps: [], truncated: false };
     if (!graph || !files || !name) return result;
     const nodes = new Map(), out = new Map(), incoming = new Map(), parsed = new Map(), active = new Set(), emitted = new Set();
@@ -432,8 +432,26 @@
       return returned;
     }
     const context = get(nodeId);
-    if (!context?.names.some(item => item.name === name)) return result;
-    const returned = walk(context, new Map([[name, undefined]]));
+    if (!context) return result;
+    const seeds = new Map();
+    if (constant) {
+      // Match only resolved reads. A same-spelled member on a different class
+      // must not start a second data flow in the same method.
+      const sites = new Map();
+      for (const site of context.node.constants || []) {
+        if (site.key === name && !site.definition) sites.set(site.line + '/' + site.name, site);
+      }
+      for (let i = context.body; i < context.end; i++) {
+        const token = context.t[i];
+        const label = member.has(context.at(i-1)) ? context.at(i-2) + context.at(i-1) + token.v : token.v;
+        if (!sites.has(token.line + '/' + label)) continue;
+        token.v = label;
+        context.vars.set(i,label);
+        seeds.set(label, undefined);
+      }
+    } else if (context.names.some(item => item.name === name)) seeds.set(name, undefined);
+    if (!seeds.size) return result;
+    const returned = walk(context, seeds);
     // If the user started inside a callee, resume in callers only when a
     // direct assignment receives this precise call. Never match by name alone.
     const queue = returned ? [[context.node, returned]] : [];

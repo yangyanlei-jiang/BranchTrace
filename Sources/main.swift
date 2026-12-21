@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     private var reading: URL?
     private var pending: URL?
     private var generation = 0
+    private var checkingUpdate = false
     private var canLoad: Bool { !workerBusy && reading == nil && !sourceExtensions.isEmpty }
 
     private var canvasOwnsFullScreen = false
@@ -54,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         web.enableProjectDrops()
         web.loadFileURL(index, allowingReadAccessTo: resource)
         NSApp.activate(ignoringOtherApps: true)
+        checkForUpdates(manual: false)
         if pending == nil, CommandLine.arguments.count == 2, let arg = CommandLine.arguments.last, arg.hasPrefix("/") {
             openProject(URL(fileURLWithPath: arg))
         }
@@ -95,6 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         }
         let app = menu("BranchTrace")
         app.addItem(withTitle: text("About BranchTrace", "关于 BranchTrace"), action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        app.addItem(withTitle: text("Check for Updates…", "检查更新…"), action: #selector(checkNow), keyEquivalent: "").target = self
         app.addItem(.separator())
         app.addItem(withTitle: text("Hide BranchTrace", "隐藏 BranchTrace"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         app.addItem(withTitle: text("Quit BranchTrace", "退出 BranchTrace"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -119,6 +122,61 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         fullScreen.keyEquivalentModifierMask = [.control, .command]
         let help = menu(text("Help", "帮助"))
         help.addItem(withTitle: text("User Guide", "使用说明"), action: #selector(guide), keyEquivalent: "?").target = self
+    }
+
+    @objc private func checkNow() { checkForUpdates(manual: true) }
+
+    @MainActor private func checkForUpdates(manual: Bool) {
+        let installed = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        func message(_ body: String) {
+            let alert = NSAlert()
+            alert.messageText = "BranchTrace \(installed)"
+            alert.informativeText = body
+            alert.runModal()
+        }
+        guard !checkingUpdate else {
+            if manual { message(text("An update check is already in progress.", "正在检查或下载更新。")) }
+            return
+        }
+        checkingUpdate = true
+        Task { @MainActor in
+            defer { checkingUpdate = false }
+            let release: UpdateClient.Release
+            do { release = try await UpdateClient.latest() }
+            catch {
+                if manual { message(text("Could not check GitHub Releases. Try again later.", "无法检查 GitHub 发布版本，请稍后重试。")) }
+                return
+            }
+            guard UpdateClient.isNewer(release.version, than: installed) else {
+                if manual { message(text("You're up to date.", "已是最新版本。")) }
+                return
+            }
+            guard window.attachedSheet == nil || manual else { return }
+            let alert = NSAlert()
+            alert.messageText = text("BranchTrace \(release.version) is available", "发现新版本 BranchTrace \(release.version)")
+            alert.informativeText = text("Download from GitHub, verify the archive and restart? Unsaved watches will be cleared.",
+                                         "从 GitHub 下载并校验后重启应用？当前追踪列表会清空。")
+            alert.addButton(withTitle: text("Update and Restart", "更新并重启"))
+            alert.addButton(withTitle: text("Later", "稍后"))
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+            let progress = NSAlert()
+            progress.messageText = text("Downloading and verifying the update…", "正在下载并校验更新…")
+            progress.addButton(withTitle: text("Hide", "隐藏"))
+            progress.beginSheetModal(for: window) { _ in }
+            do { try await UpdateInstaller.install(release) }
+            catch {
+                progress.window.sheetParent?.endSheet(progress.window)
+                let error = NSAlert()
+                error.messageText = text("Could not install the update.", "未能安装更新。")
+                error.informativeText = text("Check the connection and make sure the app is in a writable Applications folder. You can also update via Homebrew or the release page.",
+                                             "请检查网络和应用所在目录的写入权限。也可以通过 Homebrew 或发布页更新。")
+                error.addButton(withTitle: text("View Release", "查看发布页"))
+                error.addButton(withTitle: text("Close", "关闭"))
+                if error.runModal() == .alertFirstButtonReturn {
+                    NSWorkspace.shared.open(URL(string: "https://github.com/yangyanlei-jiang/BranchTrace/releases/latest")!)
+                }
+            }
+        }
     }
 
     @objc private func refresh() { emit("refresh") }
@@ -269,7 +327,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
                 let plugins = try FileManager.default.contentsOfDirectory(at: resource.appendingPathComponent("plugins"),
                     includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
                     .filter { $0.pathExtension == "js" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
-                let scripts = ["analyzer.js", "changes.js"].map { resource.appendingPathComponent($0) } + plugins
+                let scripts = ["analyzer.js", "changes.js", "constant-declarations.js", "constant-imports.js", "constants.js"]
+                    .map { resource.appendingPathComponent($0) } + plugins
                 let code = try scripts.map { try String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n;\n")
                 let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
                 emit("init", ["recent": recent, "engine": code, "language": language, "version": version])
@@ -293,6 +352,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         case "fullscreen":
             if let value = body["value"] as? Bool { setCanvasFullScreen(value) }
         case "choose": choose()
+        case "updates": checkNow()
+        case "editorSettings": Editor.configure(window: window, chinese: language == "zh")
+        case "openEditor":
+            guard let root, let path = body["path"] as? String, paths.contains(path),
+                  let line = body["line"] as? Int, (1...4_194_305).contains(line) else { return }
+            let file = root.appendingPathComponent(path).standardizedFileURL
+            guard file.path.hasPrefix(root.path + "/"), file.path == file.resolvingSymlinksInPath().path,
+                  let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                  values.isRegularFile == true, let size = values.fileSize, size <= 4 * 1_048_576,
+                  let bytes = try? Data(contentsOf: file, options: .mappedIfSafe), !bytes.contains(0)
+            else {
+                emit("error", text("The file is unavailable in this working tree.", "当前工作区没有可定位的文件。"))
+                return
+            }
+            let last = bytes.reduce(1) { $1 == 10 ? $0 + 1 : $0 } - (bytes.last == 10 ? 1 : 0)
+            Editor.open(file: file, line: min(line, max(1, last)), window: window, chinese: language == "zh")
         case "recent":
             if let i = body["index"] as? Int, recent.indices.contains(i) {
                 load(URL(fileURLWithPath: recent[i]))

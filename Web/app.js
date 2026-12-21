@@ -16,7 +16,7 @@ function welcome() {
         <div class="eyebrow">${icon('branch',18)} ${tr('GIT 分支分析')}</div>
         <h1>${tr('从接口出发，<br>看清每一步改动。')}</h1>
         <p>${tr('关联本地仓库，将当前分支的代码改动串成调用链。<br>点击任意节点，查看对应的源码和差异。')}</p>
-        <div class="actions"><button class="primary" data-act="choose">${icon('folder',18)}${tr('关联 Git 仓库')} <kbd>⌘O</kbd></button>
+        <div class="actions"><button class="primary" data-act="choose">${icon('folder',18)}${tr('关联 Git 仓库')} <kbd>${shortcut('⌘O')}</kbd></button>
           <button data-act="example">${tr('体验示例')} ${icon('right')}</button></div>
         <div class="drop-hint">${tr('拖入项目文件夹或任意项目文件，自动关联 Git 仓库。')}</div><div id="recent"></div>
       </section>
@@ -35,7 +35,7 @@ function welcome() {
         </div>
       </section>
     </div>
-    <footer><span>${icon('lock',14)}${tr('本地只读分析')}</span><span class="spacer"></span><button data-act="plugins">${icon('plug',14)}${tr('语言插件')}</button><span>${S.version ? "v"+h(S.version) : ""}</span></footer>`;
+    <footer><span>${icon('lock',14)}${tr('本地只读分析')}</span><span class="spacer"></span><button data-act="plugins">${icon('plug',14)}${tr('语言插件')}</button><button data-act="updates">${tr('检查更新')} ${S.version ? '· v'+h(S.version) : ''}</button></footer>`;
   recentList();
 }
 function recentList() {
@@ -217,7 +217,7 @@ function openProjects(last=false) {
     rows.push(row(leaf(path), path, index));
   });
   menu.innerHTML = rows.join('') + `<div role="separator"></div>
-    <button role="menuitem" tabindex="-1" data-act="choose">${icon('plus',16)}${tr('新增项目')}<span class="spacer"></span><kbd>⌘O</kbd></button>`;
+    <button role="menuitem" tabindex="-1" data-act="choose">${icon('plus',16)}${tr('新增项目')}<span class="spacer"></span><kbd>${shortcut('⌘O')}</kbd></button>`;
   $('.repo').setAttribute('aria-expanded','true');
   menu.hidden = false;
   const items = menu.querySelectorAll('button:not(:disabled)');
@@ -302,7 +302,7 @@ function guide() {
     ['3　沿调用链查看差异','从入口进入，或选择文件，通过图上方的两个菜单切换入口与方法。点击节点查看对应的差异与源码。按 ⌘F 搜索，拖动空白处平移，双指捏合缩放，按 Esc 退出画布全屏。'],
     ['如何读图','绿色表示有改动，橙色虚线表示可能的运行时版本分派，点线表示文件引用。动态调用、依赖注入和同名方法可能导致遗漏或误判。文件列表保留所有变更。']
   ];
-  dialog(tr('使用 BranchTrace'),sections.map(([title,text])=>`<h3>${title}</h3><p>${text}</p>`).join(''));
+  dialog(tr('使用 BranchTrace'),sections.map(([title,text])=>`<h3>${title}</h3><p>${shortcut(text)}</p>`).join('') + `<button class="primary" data-act="updates">${tr('检查更新')} · v${h(S.version)}</button>`);
 }
 function pluginList() {
   dialog(tr('语言插件'),`<p>${tr('仅加载随应用分发的插件。未匹配插件的改动仍可查看文件差异。')}</p>
@@ -321,6 +321,8 @@ function action(act,el) {
     case 'home': setFull(false); welcome(); break;
     case 'projects': $('#projects').hidden ? openProjects() : closeProjects(true); break;
     case 'choose': send('choose'); break;
+    case 'updates': send('updates'); break;
+    case 'editorSettings': send('editorSettings'); break;
     case 'recent': send('recent',{index:i}); break;
     case 'clear': send('clear'); break;
     case 'example': analyze(exampleSnapshot(),true); break;
@@ -389,7 +391,7 @@ $('#search').oninput=sidebar;
 let transfer;
 window.hostEvent=(event,payload)=>{
   switch(event) {
-    case 'init': language = payload.language==='zh'?'zh':'en'; S.version=payload.version; S.recent=payload.recent; localize(); startEngine(payload.engine); break;
+    case 'init': language = payload.language==='zh'?'zh':'en'; platform = payload.platform==='windows'?'windows':'macos'; S.version=payload.version; S.recent=payload.recent; localize(); startEngine(payload.engine); break;
     case 'recent': closeProjects(); S.recent=payload; recentList(); break;
     case 'loading': hideInspector(); transfer=null; $('#modal').close(); busy(tr('正在读取 Git 差异…'));break;
     case 'snapshotStart': transfer=payload; transfer.files=[]; break;
@@ -407,6 +409,7 @@ send('ready');
 
 function localize() {
   document.documentElement.lang = language==='zh'?'zh-CN':'en';
+  $('.search kbd').textContent=shortcut('⌘F');
   $('#search').placeholder=tr('搜索接口、函数、文件');
   $('#split').title=tr('拖动调整宽度');
   zoomControls();
@@ -421,8 +424,9 @@ function localize() {
     if (n?.kind==='file' && !dir(n.path)) card.querySelector('.node-sub .clip').textContent=tr('根目录');
   });
   scene.querySelectorAll('.edge-name').forEach(label=>{
-    label.textContent=edgeDescription(label.classList.contains('dispatch')?'dispatch':'pipeline');
+    label.textContent=edgeDescription(label.classList.contains('constant')?'constant':label.classList.contains('dispatch')?'dispatch':'pipeline');
   });
+  scene.querySelectorAll('.constant-caption').forEach(el=>{ el.textContent=tr('常量'); });
   detail(page);
   if ($('.codearea')) $('.codearea').scrollTop=offset;
 }

@@ -2,7 +2,13 @@
 // Only UI labels and application diagnostics go through this dictionary.
 // File names, Git refs and source code always render verbatim.
 let language = 'en';
+let platform = 'macos';
+const shortcut = text => platform==='windows' ? text.replaceAll('⌘','Ctrl+') : text;
 const english = {
+  '配置 IDE · 双击代码跳转至对应行':'Configure IDE · Double-click code to open that line',
+  '当前工作区没有可定位的文件。':'This file is unavailable in the working tree.',
+  '检查更新':'Check for updates','在文件资源管理器中显示':'Show in File Explorer',
+  '部分常量无法解析。':'Some constants could not be resolved.',
   '关闭':'Close','使用说明':'Help','GIT 分支分析':'GIT BRANCH REVIEW',
   '从接口出发，<br>看清每一步改动。':'Trace changes<br>from the endpoint.',
   '关联本地仓库，将当前分支的代码改动串成调用链。<br>点击任意节点，查看对应的源码和差异。':'Follow the calls behind a Git diff. Select a step to see the code and what changed on this branch.',
@@ -31,6 +37,8 @@ const english = {
   '没有可显示的文本差异。':'No text diff available.','该节点未改动。':'This node is unchanged.',
   '选择节点查看代码':'Choose a node to inspect its code','当前没有可显示的源码。':'No source available.',
   '上游':'Caller','引用':'Import','调用':'Calls','代码详情':'Code details','复制文件路径和行号':'Copy path and line',
+  '常量':'Constant','常量引用':'Constant reference','引用方':'Referenced by','追踪常量':'Track constant',
+  '追踪变量':'Track variable','全部变更':'All changes','选择改动项':'Choose a change',
   '在访达中显示':'Show in Finder','未改动':'Unchanged','原路径':'Previous path','节点改动':'Node diff',
   '文件差异':'File diff','删除前源码':'Before deletion','源码':'Source','自动换行':'Wrap lines',
   '上一页':'Previous','下一页':'Next','相邻节点':'Related nodes','调用链路':'Call graph',
@@ -63,7 +71,8 @@ const english = {
   '二进制文件或非 UTF-8 文本':'Binary or non-UTF-8 file','空文件':'Empty file','补丁超过展示上限':'Patch too large to display'
 };
 function tr(key) {
-  return language==='en' ? english[key] ?? key : key;
+  if (platform==='windows' && key==='在访达中显示') key='在文件资源管理器中显示';
+  return shortcut(language==='en' ? english[key] ?? key : key);
 }
 function amount(n,en,zh,plural=en+'s') {
   return language==='en' ? n+' '+(n===1?en:plural) : n+' '+zh;

@@ -36,8 +36,9 @@ function icon(key, size = 16) {
 const logo = `<svg class="logo" width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#142e39"/><path d="M8 17.6C8 11.5 16.5 15.3 16.5 7.5" stroke="#4df0ba" stroke-width="2" fill="none"/><circle cx="16.5" cy="7.5" r="2.8" fill="#4df0ba"/><g fill="#142e39" stroke="#fff" stroke-width="1.8"><path d="M8 8.5V15.5"/><circle cx="8" cy="6.3" r="2"/><circle cx="8" cy="17.6" r="2"/></g></svg>`;
 const actionButton = (act, glyph, title, cls = '') => `<button class="square ${cls}" data-act="${act}" title="${h(title)}" aria-label="${h(title)}">${icon(glyph)}</button>`;
 const stats = obj => `<span class="stats"><b>+${obj.additions || 0}</b><b>−${obj.deletions || 0}</b></span>`;
-const glyph = n => n.kind === 'route' ? 'route' : n.kind === 'file' ? 'file' : n.kind === 'controller' ? 'box' : 'code';
-const methodTitle = n => n.kind === 'route' ? n.route : n.kind === 'file' ? leaf(n.path) : n.name + '()';
+const glyph = n => n.kind === 'constant' ? 'lock' : n.kind === 'route' ? 'route' : n.kind === 'file' ? 'file' : n.kind === 'controller' ? 'box' : 'code';
+const methodTitle = n => n.kind === 'constant' ? n.constants?.[0]?.name || n.name :
+  n.kind === 'route' ? n.route : n.kind === 'file' ? leaf(n.path) : n.name + '()';
 const nodeTitle = n => n.route || methodTitle(n);
 function routeLabel(n) {
   const route = n.route || n.name;

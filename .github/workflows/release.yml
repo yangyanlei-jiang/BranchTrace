@@ -1,4 +1,4 @@
-name: Publish macOS release
+name: Publish desktop release
 
 on:
   workflow_dispatch:
@@ -10,44 +10,93 @@ permissions:
   contents: read
 
 jobs:
-  release:
+  macos:
     runs-on: macos-15
     timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Match the app versions and release tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          grep -Fq "<Version>$version</Version>" Windows/BranchTrace.csproj
+          if [[ $GITHUB_EVENT_NAME == push ]]; then
+            [[ "$GITHUB_REF_NAME" == "v$version" ]]
+          fi
+      - name: Build and verify both Mac architectures
+        run: |
+          ./build.sh
+          ./package.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: macos
+          path: build/BranchTrace-macOS.*
+          if-no-files-found: error
+          retention-days: 1
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build and verify the portable Windows package
+        shell: pwsh
+        run: ./Windows/package.ps1
+      - name: Read a Git comparison on Windows
+        shell: pwsh
+        run: |
+          Add-Type -Path Windows/Repository.cs
+          $types = [Collections.Generic.HashSet[string]]::new([string[]]@('js','ts','php','vue','go','java','py'))
+          $snapshot = [Repository]::Snapshot($PWD.Path, 'HEAD~1', $false, $types)
+          if (!$snapshot.head -or !$snapshot.files.Count -or !$snapshot.root) { throw 'Git comparison failed' }
+          Write-Host "Read $($snapshot.files.Count) source and change records"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows
+          path: build/BranchTrace-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    if: github.event_name == 'push'
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-
-      - name: Match the tag to the app version
-        if: github.event_name == 'push'
-        shell: bash
-        run: |
-          set -euo pipefail
-          version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)
-          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$GITHUB_REF_NAME" == "v$version" ]] || {
-            echo "Expected tag v$version for this app version" >&2
-            exit 1
-          }
-
-      - name: Build and verify both Mac architectures
-        run: |
-          ./build.sh
-          ./package.sh
-
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          path: build
+          merge-multiple: true
       - name: Publish verified downloads
-        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          notes="docs/releases/$GITHUB_REF_NAME.md"
+          cd build
+          files=(BranchTrace-macOS.dmg BranchTrace-macOS.zip BranchTrace-Windows-x64.zip)
+          sha256sum "${files[@]}" > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          notes="../docs/releases/$GITHUB_REF_NAME.md"
           args=(--generate-notes)
           if [[ -f "$notes" ]]; then
             args=(--notes-file "$notes")
           fi
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --title "BranchTrace $GITHUB_REF_NAME · macOS" "${args[@]}" \
-            build/BranchTrace-macOS.dmg build/BranchTrace-macOS.zip build/SHA256SUMS
+            --verify-tag --title "BranchTrace $GITHUB_REF_NAME · macOS & Windows" "${args[@]}" \
+            "${files[@]}" SHA256SUMS

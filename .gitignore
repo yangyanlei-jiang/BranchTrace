@@ -6,3 +6,6 @@ build/
 *.zip
 .swiftpm/
 xcuserdata/
+
+Windows/bin/
+Windows/obj/

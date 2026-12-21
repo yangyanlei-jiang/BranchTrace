@@ -244,13 +244,13 @@
     return context => {
       const { project, file, warnings } = contexts.get(context);
       const source = options.extract ? options.extract(context.source) : context.source;
-      parseScript(project, file, source, warnings, options);
+      parseScript(project, file, source, warnings, options, context.lex);
     };
   }
 
-  function parseScript(project, file, source, warnings, options) {
+  function parseScript(project, file, source, warnings, options, tokenize) {
     const lang = options.syntax || 'js';
-    const tokens = lex(source, lang);
+    const tokens = tokenize(source, lang);
     if (!tokens) {
       warnings.add('部分源文件过于复杂，仅显示文件差异。');
       return;
@@ -328,8 +328,14 @@
 
   // Plugin authors can either reuse script() or supply their own parser.
   function parse(project, file, source, warnings) {
+    let tokens;
     const context = {
-      path: file.path, source, root: file.root, lex,
+      path: file.path, source, root: file.root,
+      lex(text, language) {
+        file.source = text;
+        file.syntax = language;
+        return tokens = lex(text, language);
+      },
       metadata: file.metadata = Object.create(null),
       symbol({ name, line, endLine, kind = 'function', owner, route, defaultExport }) {
         if (!name || !Number.isInteger(line) || line < 1 || !Number.isInteger(endLine) || endLine < line) {
@@ -362,6 +368,11 @@
       file.parseFailed = true;
     } finally {
       contexts.delete(context);
+    }
+    if (tokens && !file.parseFailed && globalThis.branchTraceConstants) {
+      file.symbols.sort((a, b) => a.line - b.line || b.endLine - a.endLine);
+      try { branchTraceConstants.scan(file, tokens, makeNode); }
+      catch { warnings.add('部分常量无法解析。'); }
     }
   }
 
@@ -425,7 +436,7 @@
 
   function indexSymbols(project, file) {
     for (const node of file.symbols) {
-      if (node.kind === 'route') continue;
+      if (node.kind === 'route' || node.kind === 'constant') continue;
       const key = symbolKey(file, node.name);
       unique(file.local, key, node);
       const globalKey = file.family + ':' + key;
@@ -493,11 +504,14 @@
     // Language plugins may add edges that require a project-wide symbol index.
     for (const [plugin, files] of grouped) {
       try {
-        plugin.connect(files, link, lex);
+        plugin.connect(files.map(file => file.declarations?.length ?
+          { ...file, symbols: file.symbols.filter(n => n.kind !== 'constant') } : file), link, lex);
       } catch {
         warnings.add(plugin.name + ' 插件未能解析全部跨文件引用，部分链路可能缺失。');
       }
     }
+    try { globalThis.branchTraceConstants?.connect(project, link, lex); }
+    catch { warnings.add('部分常量无法解析。'); }
     return { forward, reverse };
   }
 
@@ -522,6 +536,11 @@
       for (const from of reverse.get(node) || []) {
         if (!routes.has(node) || routes.has(from)) keep.add(from);
       }
+    }
+    // Include definitions used by these paths, without following unrelated
+    // callers of unchanged constants back into the graph.
+    for (const node of keep) {
+      for (const [to, edge] of forward.get(node) || []) if (edge.kind === 'constant') keep.add(to);
     }
     const nodes = [...keep], edges = [], entries = [], reached = new Set();
     const visit = root => {
@@ -568,7 +587,42 @@
     const warnings = new Set();
     parse(project, base, diff.old.join('\n'), warnings);
     if (warnings.size || base.parseFailed) return;
-    const key = node => symbolKey(file, (node.owner || '') + '#' + node.name);
+    const key = node => node.kind === 'constant' ? 'const:' + (node.owner || '') + '#' + node.name :
+      symbolKey(file, (node.owner || '') + '#' + node.name);
+    file.inserted = diff.inserted;
+    file.oldDeclarations = new Set((base.declarations || []).map(d => d.key));
+    // When several declarations share one edited line, assign the hunk to
+    // the changed initializer rather than whichever symbol sorted last.
+    if (file.declarations?.some(d => d.value)) {
+      const values = new Map((base.declarations || []).map(d => [d.key, d.value]));
+      const changedRows = new Map(), methods = new Map(), affected = new Map();
+      for (const node of file.symbols) {
+        if (node.line !== node.endLine || !diff.inserted.has(node.line)) continue;
+        if (node.changed) changedRows.set(node.line, node);
+        if (node.kind !== 'constant') unique(methods, node.line, node);
+      }
+      for (const d of file.declarations) {
+        if (!d.value || !changedRows.has(d.line)) continue;
+        if (values.get(d.key) === d.value) d.sameValue = true;
+        else if (!d.local) {
+          if (!affected.has(d.line)) affected.set(d.line, []);
+          affected.get(d.line).push(d.node);
+        }
+      }
+      for (const d of file.declarations) {
+        if (!d.sameValue || d.local || changedRows.get(d.line) !== d.node) continue;
+        const targets = affected.get(d.line) || [methods.get(d.line) || file.root];
+        const source = d.node;
+        targets.forEach((target,i) => {
+          target.changed = true;
+          target.hunks = [...new Set([...target.hunks, ...source.hunks])];
+          if (!i) { target.additions += source.additions; target.deletions += source.deletions; }
+        });
+        source.changed = false;
+        source.hunks = [];
+        source.additions = source.deletions = 0;
+      }
+    }
     const prior = new Map(), overloads = new Map(), current = new Map();
     for (const node of base.symbols) {
       if (node.kind === 'route') continue;
@@ -605,6 +659,7 @@
       const file = project.paths.get(input.path);
       if (!file) continue;
       const source = input.content || '';
+      file.status = input.status;
       if (file.plugin?.connect) file.source = source;
       const lines = 1 + (source.match(/\n/g) || []).length;
       file.root = makeNode(file, baseName(file.path), 'file', 1, lines, 'file');

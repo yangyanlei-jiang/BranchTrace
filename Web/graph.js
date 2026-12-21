@@ -4,7 +4,7 @@ const scene = $('#scene');
 const camera = { x:0, y:0, k:1, w:0, h:0, points:new Map(), auto:true };
 const nodeWidth = 226, nodeHeight = 78;
 function edgeDescription(kind) {
-  return tr(({dispatch:'版本推断',import:'文件引用',pipeline:'管道'})[kind]||'调用');
+  return tr(({dispatch:'版本推断',import:'文件引用',pipeline:'管道',constant:'常量引用'})[kind]||'调用');
 }
 
 // Breadth-first reverse search retains alternative callers and handles cycles.
@@ -46,11 +46,12 @@ function renderScope() {
   const routeOptions=scope.roots.map(n=>option(n,label(n),n.id===S.active)).join('');
   const methodOptions=scope.edits.map(n=>option(n,description(n)+' · +'+n.additions+' −'+n.deletions,n.id===scope.method)).join('');
   const numMethods=scope.edits.filter(n=>n.kind!=='file').length;
+  const hasConstants=scope.edits.some(n=>n.kind==='constant');
   bar.innerHTML=`<label title="${h(label(S.index.get(S.active)))}">${icon('branch',15)}
     <select id="fileEntry" aria-label="${tr('选择关联入口')}" ${scope.roots.length<2?'disabled':''}>${routeOptions}</select>
     ${scope.roots.length>1?`<b>${scope.roots.length}</b>`:''}</label>
     ${numMethods?`<label title="${h(scope.path)}">${icon('code',15)}
-      <select id="fileMethod" aria-label="${tr('选择改动方法')}"><option value="">${tr('全部方法')} (${numMethods})</option>${methodOptions}</select></label>`:''}`;
+      <select id="fileMethod" aria-label="${tr(hasConstants?'选择改动项':'选择改动方法')}"><option value="">${tr(hasConstants?'全部变更':'全部方法')} (${numMethods})</option>${methodOptions}</select></label>`:''}`;
 }
 function graphChrome() {
   const {count,total,visible} = S.summary;
@@ -165,12 +166,13 @@ function layout(visible,layer) {
     camera.points.set(id,{x,y});
     const handler = n.route && n.kind==='controller' ? methodTitle(n)+' · ' : '';
     const subtitle = n.kind==='file' ? dir(n.path)||tr('根目录') : handler + leaf(n.path);
+    const constant = n.kind==='constant' ? `<span class="constant-caption">${tr('常量')}</span> · ` : '';
     cards.push(`<button type="button" class="node ${n.changed?'edited':''} ${n.route?'api':''}" data-act="node" data-id="${h(id)}" style="left:${x-nodeWidth/2}px;top:${y}px;width:${nodeWidth}px;height:${nodeHeight}px" title="${h(nodeTitle(n)+' · '+handler+n.path+':'+n.line)}">
       <span class="node-title">${n.route?routeLabel(n):`<span class="node-icon">${icon(glyph(n),16)}</span><strong class="clip">${h(nodeTitle(n))}</strong>`}</span>
-      <span class="node-sub"><span class="clip">${h(subtitle)}</span>${n.changed?stats(n):`<span class="line">L${n.line}</span>`}</span>
+      <span class="node-sub"><span class="clip">${constant}${h(subtitle)}</span>${n.changed?stats(n):`<span class="line">L${n.line}</span>`}</span>
     </button>`);
   }));
-  const wires=[];
+  const wires=[], labelled=new Set();
   for (const from of visible) {
     const a=camera.points.get(from);
     for (const edge of S.out.get(from)||[]) {
@@ -187,10 +189,11 @@ function layout(visible,layer) {
         d=`M${a.x} ${start} Q${a.x} ${start+19} ${a.x+side*20} ${start+19} H${via} V${b.y-22} H${b.x-side*16} Q${b.x} ${b.y-22} ${b.x} ${b.y-5}`;
       }
       const color=edge.kind==='dispatch'?'amber':S.index.get(edge.to).changed?'green':'gray';
-      const pattern=edge.kind==='dispatch'?'8 4':edge.kind==='import'?'3 4':'';
-      if (edge.kind==='dispatch' || edge.kind==='pipeline') {
+      const pattern=edge.kind==='dispatch'?'8 4':edge.kind==='import'?'3 4':edge.kind==='constant'?'5 3 1 3':'';
+      if (['dispatch','pipeline','constant'].includes(edge.kind) && !labelled.has(edge.to)) {
+        labelled.add(edge.to);
         const label=edgeDescription(edge.kind);
-        const x=b.x+9, y=b.y-35;
+        const x=b.x+9, y=b.y-42;
         wires.push(`<text x="${x}" y="${y}" class="edge-name ${edge.kind}">${label}</text>`);
       }
       wires.push(`<path data-to="${h(edge.to)}" d="${d}" class="wire ${color}" marker-end="url(#${color})" ${pattern?`stroke-dasharray="${pattern}"`:''}/><circle class="port ${color}" cx="${a.x}" cy="${start}" r="3.6"/>`);
