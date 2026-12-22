@@ -9,7 +9,10 @@ $zip = Join-Path $stage "BranchTrace-Windows-x64.zip"
 try {
     dotnet publish Windows/BranchTrace.csproj -c Release -r win-x64 --self-contained -o $app
     if ($LASTEXITCODE -ne 0) { throw "Windows publish failed" }
-    go -C Workbench build -trimpath -ldflags="-s -w" -o (Join-Path $app "BranchTraceGit.exe") .
+    # Older installed clients replace Web as a unit during an in-app update.
+    # Native is outside the WebView asset allowlist.
+    $nativeDir = [IO.Directory]::CreateDirectory((Join-Path $app "Web/Native")).FullName
+    go -C Workbench build -trimpath -ldflags="-s -w" -o (Join-Path $nativeDir "BranchTraceGit.exe") .
     if ($LASTEXITCODE -ne 0) { throw "Git workbench build failed" }
     $binary = Join-Path $app "BranchTrace.exe"
     $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($binary)
@@ -27,7 +30,7 @@ try {
     if ((Get-FileHash $binary).Hash -ne (Get-FileHash (Join-Path $verify "BranchTrace/BranchTrace.exe")).Hash) {
         throw "Executable mismatch"
     }
-    if ((Get-FileHash (Join-Path $app "BranchTraceGit.exe")).Hash -ne (Get-FileHash (Join-Path $verify "BranchTrace/BranchTraceGit.exe")).Hash) {
+    if ((Get-FileHash (Join-Path $nativeDir "BranchTraceGit.exe")).Hash -ne (Get-FileHash (Join-Path $verify "BranchTrace/Web/Native/BranchTraceGit.exe")).Hash) {
         throw "Git workbench mismatch"
     }
     Move-Item -LiteralPath $zip -Destination (Join-Path $build "BranchTrace-Windows-x64.zip") -Force

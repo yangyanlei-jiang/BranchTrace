@@ -162,7 +162,7 @@ To build from source on Windows with Go 1.23+, the .NET 10 SDK and PowerShell 7,
 
 Packaging for macOS requires Python 3.11+ and pip. Run `./package.sh` to fetch [pinned packaging tools](Tools/installer-requirements.txt) into a temporary folder and create the drag-to-Applications installer. It verifies the app inside both archives and writes the DMG, ZIP and `SHA256SUMS` to `build/`.
 
-Pushing a tag such as `v0.2.0` matching both [Info.plist](Resources/Info.plist) and the [Windows project](Windows/BranchTrace.csproj) starts the [release workflow](.github/workflows/release.yml). Use **Run workflow** on the Actions page to check packaging without publishing. After publishing, update the version and ZIP checksum in the [Homebrew cask](Casks/branchtrace.rb) using the new release’s `SHA256SUMS`.
+Pushing a tag such as `v0.2.1` matching both [Info.plist](Resources/Info.plist) and the [Windows project](Windows/BranchTrace.csproj) starts the [release workflow](.github/workflows/release.yml). Use **Run workflow** on the Actions page to check packaging without publishing. After publishing, update the version and ZIP checksum in the [Homebrew cask](Casks/branchtrace.rb) using the new release’s `SHA256SUMS`.
 
 ## License
 

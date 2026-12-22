@@ -111,6 +111,7 @@ internal static class Updates
         var app = Path.Join(stage,"BranchTrace");
         var info = FileVersionInfo.GetVersionInfo(Path.Join(app,"BranchTrace.exe"));
         if (info.ProductName != "BranchTrace" || new Version(info.FileMajorPart,info.FileMinorPart,info.FileBuildPart) != target ||
+            !File.Exists(Path.Join(app,"Web","Native","BranchTraceGit.exe")) ||
             !File.Exists(Path.Join(app,"Web","index.html")) || !File.Exists(Path.Join(app,"LICENSE"))) throw new InvalidDataException();
     }
 

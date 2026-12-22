@@ -162,7 +162,7 @@ open build/BranchTrace.app
 
 macOS 打包需要 Python 3.11 或更高版本和 pip。构建后运行 `./package.sh`，脚本会在临时目录下载[固定版本的打包工具](Tools/installer-requirements.txt)，创建拖拽安装窗口，验证两个安装包中的应用，并在 `build/` 生成 DMG、ZIP 和 `SHA256SUMS`。
 
-推送与 [Info.plist](Resources/Info.plist) 和 [Windows 项目](Windows/BranchTrace.csproj) 版本号一致的标签（如 `v0.2.0`）会触发[自动发布流程](.github/workflows/release.yml)。在 Actions 页面点击 **Run workflow** 只会验证打包，不会发布。发布后，用新版本的 `SHA256SUMS` 更新 [Homebrew 配置](Casks/branchtrace.rb) 中的版本号和 ZIP 校验值。
+推送与 [Info.plist](Resources/Info.plist) 和 [Windows 项目](Windows/BranchTrace.csproj) 版本号一致的标签（如 `v0.2.1`）会触发[自动发布流程](.github/workflows/release.yml)。在 Actions 页面点击 **Run workflow** 只会验证打包，不会发布。发布后，用新版本的 `SHA256SUMS` 更新 [Homebrew 配置](Casks/branchtrace.rb) 中的版本号和 ZIP 校验值。
 
 ## 许可
 

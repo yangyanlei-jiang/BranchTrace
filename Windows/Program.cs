@@ -365,7 +365,7 @@ internal sealed partial class MainWindow : Form
                 return;
             }
             if (trustedRoot != root) throw new InvalidOperationException();
-            var info = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory,"BranchTraceGit.exe")) {
+            var info = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory,"Web","Native","BranchTraceGit.exe")) {
                 WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardInput = true, RedirectStandardOutput = true,
                 StandardInputEncoding = new UTF8Encoding(false), StandardOutputEncoding = Encoding.UTF8
