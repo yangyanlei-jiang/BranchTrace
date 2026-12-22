@@ -11,11 +11,11 @@
   <a href="README.zh-CN.md">简体中文</a> · <a href="#install-on-macos">macOS setup</a> · <a href="#install-on-windows">Windows setup</a> · <a href="#language-plugins">Languages</a>
 </p>
 
+![BranchTrace demo following POST /api/orders through create() to the coupon limit in discount() and the inventory lock in reserve().](docs/demo.gif)
+
 **Why did a branch called `feat/order-discount` change inventory locking?**
 
 In the built-in example, `POST /api/orders` and `OrderController.store()` are unchanged. Follow the next call to `OrderService.create()` and you’ll see two new steps. It now applies a coupon and reserves stock.
-
-![The order endpoint calls store() and then create(). The diff shows new calls to discount() and reserve().](docs/preview.png)
 
 Choose **Try example** on the start screen, select **`POST /api/orders`** under **Traces**, then click the two methods below `create()`. You can try this without opening a repository.
 

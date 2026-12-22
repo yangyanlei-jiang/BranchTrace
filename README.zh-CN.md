@@ -11,11 +11,11 @@
   <a href="README.md">English</a> · <a href="#在-mac-上安装">Mac 安装指南</a> · <a href="#在-windows-上安装">Windows 安装指南</a> · <a href="#语言插件">支持的语言</a>
 </p>
 
+![从 POST /api/orders 沿调用链进入 create()，依次点开 discount() 和 reserve()，查看优惠上限与库存锁的改动。](docs/demo.gif)
+
 **一个叫 `feat/order-discount` 的分支，为什么还改了库存锁？**
 
 在内置示例里，下单接口 `POST /api/orders` 和入口方法 `OrderController.store()` 都没改。顺着调用链点开 `OrderService.create()`，可以看到两处新调用，分别负责计算优惠和预留库存。
-
-![从下单接口经过 store() 进入 create()，右侧差异显示新增的 discount() 和 reserve() 调用](docs/preview.png)
 
 打开应用，点 **Try example（体验示例）**，无需关联自己的仓库。在左侧「入口」选中 **`POST /api/orders`**，再分别点开 `create()` 下方的两个方法。
 
