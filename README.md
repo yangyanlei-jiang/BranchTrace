@@ -120,10 +120,20 @@ Double-click a source or diff line to open the corresponding file in the current
 - Select a variable to watch its assignments, parameter passing, aliases and uses. Click its color to customize it or select a step to jump to the matching line. Watches are local to this repository session. A modified variable may have changed uses. Static tracing cannot determine runtime values.
 - Select a constant in the method inspector or code panel to watch its definition, references and simple value transfers. Each watch has its own color. A dashed constant link distinguishes a reference from a method call. Examples include PHP class constants, Java `static final`, Go `const`, Python module constants and JavaScript or TypeScript `const` bindings.
 
+## Git workspace
+
+Choose the checked-out branch or HEAD on the left, turn on **Include working tree**, then click **Git workspace** in the status bar. Enable it only for a trusted repository. Git operations use the installed Git client and may run the repository’s configured filters, credential helpers and hooks. The demo remains read-only.
+
+- Use **Files** to filter the colored cards by change type and location. A file can have committed, staged and unstaged changes together. The list shows the net comparison. Open **Staging** to review the entire index, including changes that cancel each other in the comparison.
+- In **Git hunks**, stage or unstage individual text hunks. **Discard** restores only the selected unstaged hunk. **Restore last block** is available until the next write or session change, provided the file has not changed again. **Reverse** creates a working-tree edit for a committed hunk on a clean file. Use whole-file actions for new, deleted, binary, mode-only or oversized changes.
+- **Commit** includes the entire index. **Push** sends the reviewed local commit to a single remote branch without force. Check the destination and optionally set the upstream. Use existing Git credentials. Fetch and synchronize external changes in Git before retrying a rejected push.
+- **GitLab MR** connects to an HTTPS GitLab origin using a session-only personal access token with API permission. Verify the host and namespace/project before entering the token. Find or create an MR in the same project, assign a reviewer, comment, review CI and approvals, retry failed pipelines and confirm a merge at the reviewed SHA. The server enforces project permissions. Disconnect when finished.
+- Choose **Layout** to rearrange the three panes and move the Git controls. Drag a divider to resize.
+
 ## Privacy and analysis limits
 
-- Analysis runs locally without a GitHub account. The update check sends no repository paths or code to GitHub. BranchTrace reads the repository without fetching remote changes, uploading code or modifying the working tree or index. It remembers up to six recent repository paths. Choose **Clear history** on the start screen to remove them.
-- Only plugins bundled with the app run. BranchTrace disables Git external diff tools, text conversion and custom clean filters. Repositories using Git LFS or custom filters may show different diffs from the Git CLI.
+- Analysis runs locally without a GitHub account. The update check sends no repository paths or code to GitHub. Read-only analysis does not fetch, upload or change files. The optional workspace can change files, update the Git index and branches, push commits and send requests to your GitLab server. It remembers up to six recent repository paths. Choose **Clear history** on the start screen to remove them.
+- Only plugins bundled with the app run. During read-only analysis BranchTrace disables Git external diff tools, text conversion and custom clean filters. Repositories using Git LFS or custom filters may show different diffs from the Git CLI.
 - The graph uses static analysis. Dynamic calls, dependency injection, duplicate names and complex path aliases can produce missing or incorrect links. Multiple methods may share one Git diff hunk. Look under **Unlinked changes** or **Files** for changes without an identified entry point.
 - The scan skips untracked files and unchanged source in common dependency and build directories. It displays up to 3,000 changed files and scans up to 12,000 files including context. Each source file can be up to 4 MiB. There is no aggregate source byte limit. Memory use increases with project size. Patches are limited to 4 MiB per file and 32 MiB per comparison. Check the status bar for skipped paths and reasons.
 
@@ -135,7 +145,7 @@ Did BranchTrace miss a call or link to the wrong method? [Open an issue](https:/
 
 ### macOS
 
-Install Xcode or the Xcode Command Line Tools, then run
+Install Go 1.23+ and Xcode or the Xcode Command Line Tools, then run
 
 ```sh
 git clone https://github.com/yangyanlei-jiang/BranchTrace.git
@@ -146,13 +156,13 @@ open build/BranchTrace.app
 
 ### Windows
 
-To build from source on Windows with the .NET 10 SDK and PowerShell 7, run `./Windows/package.ps1` from the repository root. The portable ZIP is written to `build/`.
+To build from source on Windows with Go 1.23+, the .NET 10 SDK and PowerShell 7, run `./Windows/package.ps1` from the repository root. The portable ZIP is written to `build/`.
 
 ### Packaging and releases
 
 Packaging for macOS requires Python 3.11+ and pip. Run `./package.sh` to fetch [pinned packaging tools](Tools/installer-requirements.txt) into a temporary folder and create the drag-to-Applications installer. It verifies the app inside both archives and writes the DMG, ZIP and `SHA256SUMS` to `build/`.
 
-Pushing a tag such as `v0.1.5` matching both [Info.plist](Resources/Info.plist) and the [Windows project](Windows/BranchTrace.csproj) starts the [release workflow](.github/workflows/release.yml). Use **Run workflow** on the Actions page to check packaging without publishing. After publishing, update the version and ZIP checksum in the [Homebrew cask](Casks/branchtrace.rb) using the new release’s `SHA256SUMS`.
+Pushing a tag such as `v0.2.0` matching both [Info.plist](Resources/Info.plist) and the [Windows project](Windows/BranchTrace.csproj) starts the [release workflow](.github/workflows/release.yml). Use **Run workflow** on the Actions page to check packaging without publishing. After publishing, update the version and ZIP checksum in the [Homebrew cask](Casks/branchtrace.rb) using the new release’s `SHA256SUMS`.
 
 ## License
 

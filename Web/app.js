@@ -3,13 +3,15 @@ const send = (action, data={}) => window.webkit?.messageHandlers?.branchtrace?.p
 const S = {
   recent: [], plugins: [], data: null, graph: null, index: new Map(), files: new Map(),
   changed: [], out: new Map(), incoming: new Map(), entries: [], mode:'entries',
+  fileType:'', fileScope:'', fileBySize:false,
   active: null, selected: null, tab:'diff', wrap: true, demo: false, busy: false
 };
 function welcome() {
+  DeskGit.home();
   $('#desk').hidden = true;
   $('#home').hidden = false;
   $('#home').innerHTML = `
-    <header><div class="brand">${logo}BranchTrace</div><span class="spacer"></span>
+    <header><div class="brand">BranchTrace</div><span class="spacer"></span>
       ${languageButton()}<button data-act="help" class="quiet">${icon('help')}${tr('使用说明')}</button></header>
     <div class="welcome">
       <section class="intro">
@@ -114,6 +116,8 @@ function display({data,demo,exampleNode},graph) {
   const preserve = !$('#desk').hidden && S.demo===demo && S.data?.root === data.root && S.data?.source===data.source;
   const prior = preserve && S.index.get(S.selected);
   const sameRepo=preserve && S.data.branch===data.branch;
+  if (!sameRepo || data.focusPath || S.data.base!==data.base || S.data.includeWorking!==data.includeWorking)
+    S.fileType=S.fileScope='';
   S.demo = demo;
   S.data = data;
   S.graph = graph;
@@ -170,7 +174,7 @@ function toolbar() {
     : tr('仅当左侧为当前分支或 HEAD 时可包含工作区') + ' · ' + d.branch;
   const sum = S.changed.reduce((a,f)=>({additions:a.additions+f.additions,deletions:a.deletions+f.deletions}), {additions:0,deletions:0});
   $('#toolbar').innerHTML = `
-    <button class="brand" data-act="home" title="${tr('起始页 ⌘0')}">${logo}<span>BranchTrace</span></button>
+    <button class="brand" data-act="home" title="${tr('起始页 ⌘0')}">BranchTrace</button>
     <i class="rule"></i>
     <div class="project-switch">
       <button class="repo" data-act="projects" aria-haspopup="menu" aria-expanded="false" aria-controls="projects"
@@ -197,6 +201,7 @@ function toolbar() {
     <span>${amount(S.changed.length,"file","个文件")} ${stats(sum)}</span> <span>${amount(S.entries.filter(n=>n.route).length,"endpoint","个接口")}</span>
     ${S.noticeCount ? `<button class="warning" data-act="warnings">${icon('warn',14)}${amount(S.noticeCount,"note","条提示")}</button>` : ''}
     <span class="spacer"></span><span title="${tr('共同祖先 → 左侧提交')} · ${h(source)}" class="hash">${h(d.mergeBase || tr('空目录'))} → ${h(d.head || tr('未提交'))}</span><span>${icon('lock',12)}${tr('本地只读')}</span>`;
+  DeskGit.mount();
 }
 function closeProjects(restoreFocus=false) {
   const menu = $('#projects');
@@ -280,7 +285,11 @@ function sidebar() {
   const byEntry=S.mode==='entries';
   $('#modes').innerHTML = `<button data-act="entries" class="${byEntry?'on':''}">${tr('入口')} <em>${S.entries.length}</em></button>
     <button data-act="files" class="${!byEntry?'on':''}">${tr('文件')} <em>${S.changed.length}</em></button>`;
+  $('#fileFilter').hidden=$('#fileTools').hidden=byEntry;
+  $('#search').placeholder=tr(byEntry?'搜索接口、函数、文件':'搜索文件或路径');
+  $('#search').setAttribute('aria-label',$('#search').placeholder);
   const q = $('#search').value.trim().toLowerCase();
+  if (!byEntry) return fileList(q);
   const matches = (n) => [n.path,n.name,n.route,n.owner].some(x=>x?.toLowerCase().includes(q));
   const group = (title,html) => html ? `<h4>${title}</h4>${html}` : '';
   const nodeRow = (n,act) => {
@@ -296,15 +305,13 @@ function sidebar() {
   };
   const filtered = S.entries.filter(matches);
   const entries = filtered.slice(0,1000);
-  const result = byEntry ? [
+  const result = [
     group(tr('接口入口'),entries.filter(n=>n.route).map(n=>nodeRow(n,'entry')).join('')),
     group(tr('函数与模块'),entries.filter(n=>!n.route && S.out.has(n.id)).map(n=>nodeRow(n,'entry')).join('')),
     group(tr('独立改动'),entries.filter(n=>!n.route && !S.out.has(n.id)).map(n=>nodeRow(n,'entry')).join('')),
     q ? group(tr('链路节点'),S.graph.nodes.filter(n=>matches(n)&&!S.entryIDs.has(n.id)).slice(0,300).map(n=>nodeRow(n,'node')).join('')) : ''
-  ].join('') : group(tr('变更文件'), S.changed.map((f,i)=>({f,i})).filter(({f})=>matches(f)).map(({f,i})=>`<button data-act="file" data-index="${i}" title="${h(f.path)}" class="item ${(S.scope?.path||S.index.get(S.selected)?.path)===f.path?'current':''}">
-    <strong><em class="status ${f.status==='?'?'A':f.status}">${h(f.status)}</em><span class="clip">${h(leaf(f.path))}</span>${stats(f)}</strong>
-    <small class="clip">${h(dir(f.path)||tr('仓库根目录'))}</small></button>`).join(''));
-  const cut = byEntry && filtered.length > entries.length ? `<div class="notice">${tr('显示前 1,000 个入口，请搜索以缩小范围。')}</div>` : '';
+  ].join('');
+  const cut = filtered.length > entries.length ? `<div class="notice">${tr('显示前 1,000 个入口，请搜索以缩小范围。')}</div>` : '';
   $('#items').innerHTML = (result + cut) || `<div class="nothing">${q?tr('没有匹配结果'):tr('暂无改动')}</div>`;
 }
 
@@ -356,6 +363,8 @@ function action(act,el) {
     case 'warnings': analysisNotes(); break;
     case 'search': if(!$('#desk').hidden){ $('#search').focus(); $('#search').select(); } break;
     case 'entries': case 'files': S.mode=act; sidebar(); $('#items .current')?.scrollIntoView({block:'nearest'}); break;
+    case 'fileFilter': fileFilterDialog(); break;
+    case 'fileType': case 'fileScope': case 'fileClear': case 'fileSort': updateFileList(act,id); break;
     case 'full': setFull(!S.full); break;
     case 'drawer': toggleDrawer(); break;
     case 'entry':
@@ -409,10 +418,12 @@ document.addEventListener('change',e=>{
   }
 });
 $('#magnifier').innerHTML=icon('search',15);
+$('#fileFilter').innerHTML=icon('filter');
 $('#search').oninput=sidebar;
 let transfer;
 window.hostEvent=(event,payload)=>{
   switch(event) {
+    case 'workbench': DeskGit.receive(payload);break;
     case 'init': language = payload.language==='zh'?'zh':'en'; platform = payload.platform==='windows'?'windows':'macos'; S.version=payload.version; S.recent=payload.recent; localize(); startEngine(payload.engine); break;
     case 'recent': closeProjects(); S.recent=payload; recentList(); break;
     case 'loading': hideInspector(); transfer=null; $('#modal').close(); busy(tr('正在读取 Git 差异…'));break;
@@ -432,7 +443,8 @@ send('ready');
 function localize() {
   document.documentElement.lang = language==='zh'?'zh-CN':'en';
   $('.search kbd').textContent=shortcut('⌘F');
-  $('#search').placeholder=tr('搜索接口、函数、文件');
+  $('#fileFilter').title=tr('筛选文件');
+  $('#fileFilter').setAttribute('aria-label',tr('筛选文件'));
   $('#split').title=tr('拖动调整宽度');
   zoomControls();
   if ($('#desk').hidden) { welcome(); return; }

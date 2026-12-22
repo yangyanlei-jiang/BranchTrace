@@ -20,6 +20,7 @@ fi
 verify_app() {
   codesign --verify --deep --strict "$1"
   xcrun lipo "$1/Contents/MacOS/BranchTrace" -verify_arch arm64 x86_64
+  xcrun lipo "$1/Contents/MacOS/BranchTraceGit" -verify_arch arm64 x86_64
   cmp LICENSE "$1/Contents/Resources/LICENSE"
   diff -qr -x .DS_Store Web "$1/Contents/Resources/Web"
 }

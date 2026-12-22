@@ -12,9 +12,14 @@ cp Resources/AppIcon.icns LICENSE "$bundle/Contents/Resources/"
 cp Web/*.html Web/*.css Web/*.js "$bundle/Contents/Resources/Web/"
 cp Web/plugins/*.js "$bundle/Contents/Resources/Web/plugins/"
 for arch in arm64 x86_64; do
+  goarch="$arch"
+  if [[ "$arch" == x86_64 ]]; then goarch=amd64; fi
+  CGO_ENABLED=0 GOOS=darwin GOARCH="$goarch" go -C Workbench build -trimpath -ldflags="-s -w" -o "$(cd "$scratch" && pwd)/git-$arch" .
   xcrun swiftc -module-cache-path "${CLANG_MODULE_CACHE_PATH:-$scratch/cache}/$arch" -swift-version 5 -O -target "$arch-apple-macosx13.0" Sources/*.swift -o "$scratch/$arch"
 done
 xcrun lipo -create "$scratch/arm64" "$scratch/x86_64" -output "$bundle/Contents/MacOS/BranchTrace"
+xcrun lipo -create "$scratch/git-arm64" "$scratch/git-x86_64" -output "$bundle/Contents/MacOS/BranchTraceGit"
+codesign --force --sign - --timestamp=none "$bundle/Contents/MacOS/BranchTraceGit"
 codesign --force --sign - --timestamp=none "$bundle"
 codesign --verify --strict "$bundle"
 if [[ -e "$out/BranchTrace.app" ]]; then

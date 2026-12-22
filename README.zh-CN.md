@@ -120,9 +120,19 @@ brew install --cask yangyanlei-jiang/branchtrace/branchtrace
 - 选择变量加入追踪列表，查看赋值、参数传递、改名和使用位置。点击色块可独立修改颜色，点击记录跳转到对应代码行。切换仓库后清空追踪。变量标记为修改也可能表示使用位置有变化，静态分析无法确定运行时的值。
 - 在方法浮层或代码详情中选中常量，可查看定义、引用和简单的值传递。每项追踪可单独选色。图上用虚线标注常量引用。支持 PHP 类常量、Java 的 `static final`、Go 的 `const`、Python 模块常量和 JavaScript、TypeScript 的 `const` 等常见写法。
 
+## Git 工作台
+
+左侧选择当前检出的分支或 HEAD，勾选「包含工作区」，点击底部「Git 工作台」。仅对可信仓库启用。工作台使用本机 Git，可能执行已配置的过滤器、凭据助手和钩子。示例仓库保持只读。
+
+- 「文件」用浅色卡片区分变更类型，支持按状态和位置筛选。同一文件可同时显示已提交、已暂存和工作区。列表以分支净差异为准，点击「暂存区」旁的计数可检查整个暂存区，包括在比较中相互抵消的改动。
+- 在右侧「分块操作」中暂存、取消暂存或撤销单个文本块。「撤销此块」只恢复所选未暂存内容。文件未再次更改时，可在下一次写操作或切换会话前恢复上个块。对干净文件的已提交块可生成反向修改。新增、删除、二进制、仅权限变化或超大改动请按文件处理。
+- 「提交」包含整个暂存区。「推送」将已核对的提交非强制推送到一个远程分支，可同时关联上游。请预先配置 Git 凭据。推送被拒绝时先用 Git 同步远端。
+- 「GitLab MR」支持 HTTPS 实例。核对服务器和项目路径后，输入具备 API 权限的个人访问令牌。令牌仅保留在当前会话。可在同一项目内匹配或新建 MR、指定评审人、评论、查看 CI 和审批、重试失败的流水线，并核对提交后确认合并。权限由 GitLab 服务端校验。使用后可断开关联。
+- 「排版」可调整三栏顺序、暂存区和操作栏的位置。拖动分隔线调整栏宽。
+
 ## 隐私与分析边界
 
-- 分析在本机完成，无需登录 GitHub。应用只读访问仓库，不拉取远端、不上传源码、不修改工作区或暂存区。起始页最多记录六个最近打开的仓库路径，可点「清空记录」移除。
+- 分析在本机完成，无需登录 GitHub。默认分析只读，不拉取远端、不上传源码。启用工作台后，可主动修改文件、暂存区和分支，推送提交并向选择的 GitLab 实例发送请求。起始页最多记录六个最近打开的仓库路径，可点「清空记录」移除。
 - 只加载随应用构建的插件。分析时禁用 Git 外部差异工具、文本转换和自定义清理过滤器。使用 Git LFS 或自定义过滤器时，结果可能与终端中的 Git 差异有出入。
 - 连线由静态分析推断。动态调用、依赖注入、同名方法和复杂路径别名可能导致遗漏或误判。多个方法也可能共用同一段 Git 补丁。找不到入口的改动可在「独立改动」或「文件」中查看。
 - 默认跳过常见依赖和构建目录中的未跟踪文件及未修改源码。每次最多展示 3,000 个变更文件，含上下文共扫描最多 12,000 个文件。单个源码文件上限 4 MiB，源码总字节数不限，内存用量会随项目规模增加。补丁上限为每个 4 MiB、合计 32 MiB。底部提示会列出跳过的文件路径和原因。
@@ -135,7 +145,7 @@ brew install --cask yangyanlei-jiang/branchtrace/branchtrace
 
 ### macOS
 
-先安装 Xcode 或 Xcode 命令行工具，然后执行
+先安装 Go 1.23 或更高版本和 Xcode 或 Xcode 命令行工具，然后执行
 
 ```sh
 git clone https://github.com/yangyanlei-jiang/BranchTrace.git
@@ -146,13 +156,13 @@ open build/BranchTrace.app
 
 ### Windows
 
-从源码构建时，请安装 .NET 10 SDK 和 PowerShell 7，在仓库根目录运行 `./Windows/package.ps1`，便携版 ZIP 会生成到 `build/`。
+从源码构建时，请安装 Go 1.23 或更高版本、.NET 10 SDK 和 PowerShell 7，在仓库根目录运行 `./Windows/package.ps1`，便携版 ZIP 会生成到 `build/`。
 
 ### 打包与发布
 
 macOS 打包需要 Python 3.11 或更高版本和 pip。构建后运行 `./package.sh`，脚本会在临时目录下载[固定版本的打包工具](Tools/installer-requirements.txt)，创建拖拽安装窗口，验证两个安装包中的应用，并在 `build/` 生成 DMG、ZIP 和 `SHA256SUMS`。
 
-推送与 [Info.plist](Resources/Info.plist) 和 [Windows 项目](Windows/BranchTrace.csproj) 版本号一致的标签（如 `v0.1.5`）会触发[自动发布流程](.github/workflows/release.yml)。在 Actions 页面点击 **Run workflow** 只会验证打包，不会发布。发布后，用新版本的 `SHA256SUMS` 更新 [Homebrew 配置](Casks/branchtrace.rb) 中的版本号和 ZIP 校验值。
+推送与 [Info.plist](Resources/Info.plist) 和 [Windows 项目](Windows/BranchTrace.csproj) 版本号一致的标签（如 `v0.2.0`）会触发[自动发布流程](.github/workflows/release.yml)。在 Actions 页面点击 **Run workflow** 只会验证打包，不会发布。发布后，用新版本的 `SHA256SUMS` 更新 [Homebrew 配置](Casks/branchtrace.rb) 中的版本号和 ZIP 校验值。
 
 ## 许可
 

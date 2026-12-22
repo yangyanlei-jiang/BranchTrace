@@ -78,7 +78,7 @@
 }
 @media (max-width:959px) {
   #demo-bar { padding:0 12px; gap:6px; height:53px; }
-  .branch-info, #demo-bar .rule, #split, #graphhead [data-act=full], #status { display:none; }
+  .branch-info, #demo-bar .rule, #split, #split2, #graphhead [data-act=full], #status { display:none; }
   .panes { display:flex; }
   .panes > * { flex:1; }
   #desk:not([data-view=browse]) aside,
@@ -116,7 +116,6 @@
   .demo-tag { font-size:10px; padding:4px; margin-left:3px; }
   #demo-bar { gap:3px; }
   #demo-bar .brand { font-size:16px; gap:6px; }
-  #demo-bar .logo { width:26px; height:26px; }
   #demo-bar .primary { padding:8px 9px; font-size:12px; }
   #demo-bar .locale { padding:6px; }
   .tabs:has(.editor-settings) { gap:12px; }

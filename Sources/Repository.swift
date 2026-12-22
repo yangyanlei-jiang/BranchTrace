@@ -183,7 +183,13 @@ struct Repository {
         if working || !tip.isEmpty {
             let revision = working ? nil : tip
             files = try changes(from: ancestor, to: revision)
-            if working { try addUntracked(to: &files) }
+            if working {
+                try addUntracked(to: &files)
+                do { try addScopes(to: &files, from: ancestor, tip: tip) }
+                catch { warnings.append("未能读取部分文件的改动位置，仍可查看整体差异。") }
+            } else {
+                for i in files.indices { files[i].scopes = ["committed"] }
+            }
             if !files.isEmpty {
                 try addContext(to: &files, revision: revision)
                 try readContents(&files, working: working)
@@ -205,6 +211,7 @@ struct Repository {
     private struct File {
         let path: String
         var status: String
+        var scopes: [String] = []
         var oldPath: String?
         var object = ""
         var additions = 0
@@ -224,20 +231,91 @@ struct Repository {
 
         var json: [String: Any] {
             var value: [String: Any] = [
-                "path": path, "status": status, "changed": status != " ",
+                // A conflicted deletion still needs the pre-deletion source view.
+                "path": path, "status": status != "D" && scopes.contains("conflict") ? "U" : status, "changed": status != " ",
                 "additions": additions, "deletions": deletions, "patch": patch, "content": content
             ]
+            if status != " " { value["scopes"] = scopes }
             value["oldPath"] = oldPath
             value["note"] = note
             return value
         }
     }
 
+    private static let diff = ["diff", "--no-ext-diff", "--no-textconv", "--no-color",
+                               "--ignore-submodules=dirty", "-M", "-l250"]
+
+    private struct Layer {
+        var paths = Set<String>()
+        var renamedTo: [String: String] = [:]
+        var renamedFrom: [String: String] = [:]
+        var conflicts = Set<String>()
+    }
+
+    // Only the combined comparison needs patches. Keep names NUL-delimited
+    // for each individual layer, including both sides of a rename.
+    private func layer(_ revisions: [String]) throws -> Layer {
+        let bytes = try git(Self.diff + ["--name-status", "-z"] + revisions + ["--"])
+        var fields = bytes.split(separator: 0).makeIterator()
+        func path() throws -> String {
+            guard let field = fields.next(), let value = String(data: field, encoding: .utf8) else {
+                throw Failure.problem("无法解析 Git 文件状态。")
+            }
+            return value
+        }
+        var result = Layer()
+        while let field = fields.next() {
+            let status = String(decoding: field, as: UTF8.self).prefix(1)
+            let old = status == "R" || status == "C" ? try path() : nil
+            let name = try path()
+            result.paths.insert(name)
+            if status == "U" { result.conflicts.insert(name) }
+            if status == "R", let old {
+                result.renamedTo[old] = name
+                result.renamedFrom[name] = old
+            }
+        }
+        return result
+    }
+
+    private func addScopes(to files: inout [File], from ancestor: String, tip: String) throws {
+        let staged = try layer(["--cached", tip.isEmpty ? ancestor : tip])
+        // An unresolved file can be identical to the base in the working tree.
+        // It still needs a conflict card even when it has no combined patch.
+        if !staged.conflicts.isEmpty {
+            let missing = staged.conflicts.subtracting(files.map(\.path))
+            for path in missing.sorted().prefix(Self.changeLimit - files.count) {
+                files.append(File(path: path, status: "U", scopes: ["conflict"]))
+            }
+        }
+        guard files.contains(where: { $0.status != "?" && $0.status != "U" }) else { return }
+        let committed = tip.isEmpty || tip == ancestor ? Layer() : try layer([ancestor, tip])
+        let working = try layer([])
+        let layers = [("committed", committed), ("staged", staged), ("working", working)]
+        let reversed = Array(layers.reversed())
+        for i in files.indices where files[i].status != "?" {
+            var path = files[i].path
+            if staged.conflicts.contains(path) || working.conflicts.contains(path) {
+                files[i].scopes = ["conflict"]
+                continue
+            }
+            // Deletions are named at the base, everything else at the tip.
+            // Follow renames across layers, never a copy's independent source.
+            let deleted = files[i].status == "D"
+            for (scope, layer) in deleted ? layers : reversed {
+                if deleted { path = layer.renamedTo[path] ?? path }
+                if layer.paths.contains(path) { files[i].scopes.append(scope) }
+                if !deleted { path = layer.renamedFrom[path] ?? path }
+            }
+            if !deleted { files[i].scopes.reverse() }
+        }
+    }
+
     // --raw -z gives exact UTF-8 paths (including tabs, quotes and newlines),
     // modes and blob IDs. Match the following --numstat and patch in Git order.
     private mutating func changes(from start: String, to end: String?) throws -> [File] {
-        let args = ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--ignore-submodules=dirty",
-                    "--raw", "--no-abbrev", "--numstat", "-z", "-M", "-l250", "--src-prefix=a/", "--dst-prefix=b/"]
+        let args = Self.diff + ["--raw", "--no-abbrev", "--numstat", "-z", "-C", "--find-copies-harder",
+                                "--src-prefix=a/", "--dst-prefix=b/"]
         let revisions = [start] + (end.map { [$0] } ?? []) + ["--"]
         let data: Data
         do { data = try git(args + ["--patch", "--unified=3"] + revisions) }
@@ -337,7 +415,7 @@ struct Repository {
                 warnings.append("变更文件上限为 \(Self.changeLimit)，已跳过多余的未跟踪文件。")
                 break
             }
-            files.append(File(path: path, status: "?"))
+            files.append(File(path: path, status: "?", scopes: ["working"]))
         }
         if duplicate { warnings.append("有已从暂存区移除又在本地新增的同名文件，仅显示已跟踪部分。") }
     }
@@ -371,8 +449,8 @@ struct Repository {
             files.append(File(path: path, status: " ", object: String(info[2])))
         }
         if !conflicts.isEmpty {
-            for i in files.indices where conflicts.contains(files[i].path) && files[i].status != "D" {
-                files[i].status = "U"
+            for i in files.indices where conflicts.contains(files[i].path) {
+                files[i].scopes = ["conflict"]
             }
             warnings.append("工作区有 \(conflicts.count) 个未解决的合并冲突，调用链可能不完整。")
         }

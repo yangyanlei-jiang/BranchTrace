@@ -121,8 +121,9 @@ public static class Repository
 
     private sealed class Entry(string path, string status, string oid = "")
     {
-        public readonly string Path = path, Oid = oid;
-        public string Status = status, Patch = "", Content = "";
+        public readonly string Path = path, Oid = oid, Status = status;
+        public string Patch = "", Content = "";
+        public List<string> Scopes = new();
         public string? Note, Skip, OldPath;
         public long? Bytes;
         public int Plus, Minus;
@@ -130,9 +131,11 @@ public static class Repository
         public Dictionary<string, object> Json()
         {
             var item = new Dictionary<string, object> {
-                ["path"] = Path, ["status"] = Status, ["changed"] = Changed,
+                // A conflicted deletion still needs the pre-deletion source view.
+                ["path"] = Path, ["status"] = Status != "D" && Scopes.Contains("conflict") ? "U" : Status, ["changed"] = Changed,
                 ["additions"] = Plus, ["deletions"] = Minus, ["patch"] = Patch, ["content"] = Content
             };
+            if (Changed) item["scopes"] = Scopes;
             if (OldPath != null) item["oldPath"] = OldPath;
             if (Note != null) item["note"] = Note;
             return item;
@@ -289,7 +292,15 @@ public static class Repository
             {
                 string? revision = includeWorking ? null : left;
                 Changes(ancestor, revision);
-                if (includeWorking) Untracked();
+                if (includeWorking)
+                {
+                    Untracked();
+                    AddScopes(ancestor, left);
+                }
+                else
+                {
+                    foreach (var file in files) file.Scopes.Add("committed");
+                }
                 if (files.Count != 0)
                 {
                     Context(revision, extensions);
@@ -312,11 +323,14 @@ public static class Repository
             return result;
         }
 
+        private static readonly string[] Diff = ["diff", "--no-ext-diff", "--no-textconv", "--no-color",
+                                                 "--ignore-submodules=dirty", "-M", "-l250"];
+
         // Use NUL-delimited names, never parse paths from human-readable diff headers.
         private void Changes(string ancestor, string? head)
         {
-            string[] flags = ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--ignore-submodules=dirty",
-                              "--raw", "--no-abbrev", "--numstat", "-z", "-M", "-l250", "--src-prefix=a/", "--dst-prefix=b/"];
+            string[] flags = [.. Diff, "--raw", "--no-abbrev", "--numstat", "-z", "-C", "--find-copies-harder",
+                              "--src-prefix=a/", "--dst-prefix=b/"];
             string[] revisions = head == null ? [ancestor, "--"] : [ancestor, head, "--"];
             byte[] data;
             try { data = Git([.. flags, "--patch", "--unified=3", .. revisions]); }
@@ -380,6 +394,79 @@ public static class Repository
             if (omitted > 0) warnings.Add($"{omitted} 个补丁超过 4 MiB、总计 32 MiB 或编码异常，已省略。");
         }
 
+        // The aggregate patch can span several renames. Follow those from the
+        // final path backwards, or from the original path forwards for deletions.
+        private sealed class Layer(string scope)
+        {
+            public readonly string Scope = scope;
+            public readonly Dictionary<string, string> Forward = new(), Backward = new();
+        }
+
+        private Layer ReadLayer(string scope, HashSet<string> conflicts, params string[] revisions)
+        {
+            var layer = new Layer(scope);
+            var fields = Line([.. Diff, "--name-status", "-z", .. revisions, "--"]).Split('\0', StringSplitOptions.RemoveEmptyEntries);
+            int index = 0;
+            string Next() => index < fields.Length ? fields[index++] : throw new InvalidDataException("Incomplete Git status.");
+            while (index < fields.Length)
+            {
+                char kind = Next()[0];
+                string? old = kind is 'R' or 'C' ? Next() : null;
+                string path = Next();
+                if (kind == 'U') conflicts.Add(path);
+                // A copy has its own history. Do not inherit edits to its source.
+                string previous = kind == 'R' ? old! : path;
+                layer.Forward[previous] = path;
+                layer.Backward[path] = previous;
+            }
+            return layer;
+        }
+
+        private void AddScopes(string ancestor, string tip)
+        {
+            var conflicts = new HashSet<string>();
+            var layers = new List<Layer>();
+            try
+            {
+                var staged = ReadLayer("staged", conflicts, "--cached", tip == "" ? ancestor : tip);
+                if (files.Any(file => file.Status != "?"))
+                {
+                    if (tip != "" && tip != ancestor) layers.Add(ReadLayer("committed", conflicts, ancestor, tip));
+                    layers.Add(staged);
+                    layers.Add(ReadLayer("working", conflicts));
+                }
+            }
+            catch (Exception e) when (e is IOException or InvalidDataException or DecoderFallbackException or OverflowException or TimeoutException)
+            {
+                layers.Clear();
+                warnings.Add("未能读取部分文件的改动位置，仍可查看整体差异。");
+            }
+
+            // An unresolved index may have the same content as the base.
+            if (conflicts.Count > 0)
+            {
+                var known = files.Select(f => f.Path).ToHashSet();
+                foreach (string path in conflicts.Order(StringComparer.Ordinal))
+                    if (files.Count < MaxChanges && known.Add(path)) files.Add(new Entry(path, "U"));
+            }
+            foreach (var file in files)
+            {
+                if (conflicts.Contains(file.Path)) { file.Scopes = ["conflict"]; continue; }
+                if (file.Status == "?") { file.Scopes.Add("working"); continue; }
+                string path = file.Path;
+                bool deleted = file.Status == "D";
+                for (int i = 0; i < layers.Count; i++)
+                {
+                    var layer = deleted ? layers[i] : layers[^(i + 1)];
+                    var paths = deleted ? layer.Forward : layer.Backward;
+                    if (!paths.TryGetValue(path, out var next)) continue;
+                    file.Scopes.Add(layer.Scope);
+                    path = next;
+                }
+                if (!deleted) file.Scopes.Reverse();
+            }
+        }
+
         private static bool Eligible(string path) => path.Split('/').All(p => p is not ("" or "." or "..") && !Excluded.Contains(p));
 
         private void Untracked()
@@ -424,7 +511,7 @@ public static class Repository
                 files.Add(new Entry(path, " ", head == null ? "" : row[..tab].Split(' ')[2]));
             }
             if (conflicts.Count == 0) return;
-            foreach (var file in files) if (file.Status != "D" && conflicts.Contains(file.Path)) file.Status = "U";
+            foreach (var file in files) if (conflicts.Contains(file.Path)) file.Scopes = ["conflict"];
             warnings.Add($"工作区有 {conflicts.Count} 个未解决的合并冲突，调用链可能不完整。");
         }
 

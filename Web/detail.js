@@ -105,6 +105,7 @@ function detail(offset=0) {
       <div class="path" title="${h(f.path)}">${h(f.path)}${all?'':' · L'+n.line}</div>
       ${f.oldPath?`<div class="path">${tr('原路径')} ${h(f.oldPath)}</div>`:''}
     </div>
+    ${DeskGit.controls(f)}
     ${watchPicker(n,f)}
     <div class="tabs">
       ${showDiff?`<button data-act="diff" class="${S.tab==='diff'?'on':''}">${tr('节点改动')}</button>`:''}
@@ -125,4 +126,5 @@ function detail(offset=0) {
     }).join('')}</div>`:''}`;
   markSource();
   linkCalls(n);
+  DeskGit.show(f);
 }

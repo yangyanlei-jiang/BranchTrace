@@ -1,0 +1,245 @@
+'use strict';
+const DeskGit = (() => {
+ let root='', enabled=false, current=null, number=0, busy=false, undo, snapshot, diffMode=false;
+ let shown=[],activePath='',scope='',queue=Promise.resolve(),lab=null;
+ const requests=new Map(), t=(en,zh)=>language==='zh'?zh:en;
+ const b=(op,text,cls='',off=false)=>`<button type="button" data-git="${op}" class="${cls}" ${off?'disabled':''}>${text}</button>`;
+ const bar=(...actions)=>`<div class="actions">${actions.join('')}</div>`;
+ const cancel=()=>b('close',t('Cancel','取消'));
+ const input=(id,label,v='',type='text')=>`<label class="gitfield">${label}<input id="${id}" type="${type}" value="${h(v)}" autocomplete="off" spellcheck="false"></label>`;
+ function home(){enabled=false;root='';lab=null;current=undo=snapshot=null;diffMode=false;scope='';}
+ function call(op,args={}){
+  const data=S.data, id=++number;
+  const job=queue.then(()=>new Promise((resolve,reject)=>{
+   if(!data||S.data!==data||data.root!==root||S.demo||!data.includeWorking||!data.canIncludeWorking||$('#desk').hidden) return reject(Error(t('Refresh this project.','请刷新项目。')));
+   requests.set(id,{resolve,reject,data});
+   send('workbench',{op,id,root,params:{...args,branch:data.branch,head:data.head,base:data.mergeBase}});
+  }));
+  queue=job.catch(()=>{});
+  return job;
+ }
+ function receive(m){
+  const pending=requests.get(m.id);if(!pending)return;
+  requests.delete(m.id);
+  if(pending.data!==S.data||pending.data.root!==root)return pending.reject(Error(t('Project changed.','项目已切换。')));
+  if(m.error)pending.reject(Error(m.error));else pending.resolve(m.data);
+ }
+ const fail=e=>{if(root&&!$('#desk').hidden)dialog(t('Git operation stopped','Git 操作已停止'),`<p>${h(e.message)}</p>`+bar(b('refresh',t('Refresh','刷新'),'primary')))};
+ function mount(){
+  if(root!==S.data.root||S.demo)home();
+  if(snapshot&&snapshot.branch!==S.data.branch){lab=null;undo=null}
+  root=S.data.root;
+  const active=enabled&&S.data.includeWorking&&S.data.canIncludeWorking&&!S.demo;
+  if(snapshot!==S.data){
+   current=null;snapshot=S.data;scope='';shown=[];
+   if(active)setTimeout(()=>sync().catch(fail),0);
+  }
+  $('#gitbar').hidden=S.demo;
+  $('#gitbar').innerHTML='';
+  if(!S.demo)draw();
+  else $('#stagebox').hidden=true;
+ }
+ async function sync(){
+  current=await call('state');draw();detail();
+ }
+ const active=()=>enabled&&!S.demo&&S.data?.includeWorking&&S.data?.canIncludeWorking;
+ function draw(){
+  const box=$('#stagebox'), top=$('#gitbar');
+  box.hidden=true;
+  if(!active()){
+   top.hidden=true;
+   if(!$('#git-start')&&!S.demo){
+    const e=document.createElement('div');e.id='git-start';
+    e.innerHTML=b('enable',icon('branch',14)+t('Git workspace','Git 工作台'),'git-outline');
+    $('#status').prepend(e);
+   }
+   return;
+  }
+  $('#git-start')?.remove();top.hidden=false;
+  const lock=$('#status > span:last-child'); if(lock)lock.innerHTML=icon('branch',13)+t('Git enabled','Git 已启用');
+  if(!current){top.innerHTML=t('Reading Git status…','正在读取 Git 状态…');return}
+  const {staged,working,conflicts,ahead,upstream}=current;
+  const total=new Set([...staged,...working].map(x=>x.path)).size;
+  const count=n=>`<small>${n}</small>`;
+  top.innerHTML=b('track',icon('branch',14)+`<span class="clip">${h(upstream||t('Set upstream','关联上游'))}</span>`,'git-ref')+
+   (conflicts.length?b('review',icon('warn',14)+conflicts.length+t(' conflicts',' 个冲突'),'warning'):'')+
+   (undo?b('undo',icon('refresh',14)+t('Restore last block','恢复上个块')):'')+
+   '<span class="spacer"></span>'+b('commit',icon('commit')+t('Commit','提交')+count(staged.length),'primary',!staged.length||conflicts.length)+
+   b('push',icon('up')+t('Push','推送')+count(ahead),'git-outline',!current.head)+b('lab','<i class="labdot"></i>GitLab '+(lab?.mr?'!'+lab.mr.id:'MR'),'git-outline')+
+   b('layout',icon('panel',15)+t('Layout','排版'))+b('disable',icon('lock',14), 'quiet');
+  box.hidden=false;
+  box.innerHTML=`<div class="gitline">${icon('layers',15)}<b>${t('Staging','暂存区')}</b><span class="spacer"></span>${b('review',staged.length+' / '+total+' '+t('files','文件')+icon('next',12))}</div><div class="gitline">${b('unstageAll',t('Unstage all','全部取消暂存'),'',!staged.length)}${b('stageAll',icon('plus',13)+t('Stage all','全部暂存'),'git-outline',!working.length)}</div>`;
+ }
+ function controls(f){
+  if(!current||!active()||!f.changed)return '';
+  const has=key=>current[key].some(x=>x.path===f.path);
+  const deleted=current.working.some(x=>x.path===f.path&&x.status==='D');
+  return `<div class="gitline gitfile">${b('blocks',icon('layers',14)+t('Git hunks','分块操作'),diffMode?'primary':'git-outline')}
+  <span class="spacer"></span>${deleted?b('restore',t('Restore file','恢复文件'),'git-red'):''}${has('staged')?b('unstage',t('Unstage file','取消文件暂存')):''}${has('working')?b('stage',t('Stage file','暂存文件'),'git-outline'):''}</div>`;
+ }
+ async function show(f){
+  activePath=f.path;shown=[];
+  if(!diffMode||!active()||!current||!f.changed)return;
+  const area=$('#detail .codearea');
+  $('#detail .tabs').hidden=true;
+  $('#detail .pages')?.remove();
+  area.innerHTML='<div class="notice">'+t('Reading changes…','正在读取改动…')+'</div>';
+  const valid=()=>area.isConnected&&diffMode&&active();
+  if(['D','?','U','T'].includes(f.status)||f.scopes?.includes('conflict')){
+   area.innerHTML=`<div class="notice">${t('Use file actions for this change. Resolve conflicts in your editor first.','此类改动请按文件操作。冲突需要先在编辑器中解决。')}</div>`+patchRows(f,{hunks:[]},true).slice(0,500).map(r=>r()).join('');return;
+  }
+  try{
+   const res=await call('diff',{path:f.path});
+   if(!valid())return;
+   shown=res.blocks;
+   const ops={stage:t('Stage hunk','暂存此块'),unstage:t('Unstage','取消暂存'),discard:t('Discard','撤销此块'),reverse:t('Reverse','反向修改')};
+   const loc={working:tr('工作区'),staged:tr('已暂存'),committed:tr('已提交')};
+   if(!shown.length){
+    area.innerHTML=`<div class="notice">${t('Use whole-file actions for this change.','此类改动请按文件操作。')}</div>`+patchRows(f,{hunks:[]},true).slice(0,500).map(r=>r()).join('');return;
+   }
+   if(!shown.some(x=>x.scope===scope))scope='';
+   area.innerHTML='<div class="gitline gitfilters">'+['',...new Set(shown.map(x=>x.scope))].map(k=>b('scope:'+k,loc[k]||t('All','全部'),scope===k?'on':'')).join('')+'</div>'+
+    shown.map((x,i)=>{
+     if(scope&&scope!==x.scope)return '';
+     const lines=patchRows({patch:x.patch,status:'M'},{hunks:[]},true);
+     return `<div class="gitline gitpiece">${icon(fileLocations[x.scope][0],14)}${loc[x.scope]}<span class="spacer"></span>${lines.length>501?'':x.actions.map(a=>b('hunk:'+i+':'+a,ops[a],a==='discard'||a==='reverse'?'git-red':'git-outline')).join('')}</div>`+
+      lines.slice(0,501).map(fn=>fn()).join('')+(lines.length>501?'<div class="notice">'+t('Large hunk. Use file actions.','大型改动块请按文件操作。')+'</div>':'');
+    }).join('');
+  }catch(e){if(valid())area.innerHTML='<div class="notice">'+h(e.message)+'</div>'}
+ }
+ function review(which){
+  const items=(key,title,action)=>`<h3>${title} · ${current[key].length}</h3>`+
+   current[key].map((x,i)=>`<div class="gitline gititem"><code>${h(x.status)}　${h(x.path)}</code><span class="spacer"></span>${b('item:'+key+':'+i,action)}</div>`).join('');
+  const files=items('staged',tr('已暂存'),t('Unstage','取消暂存'));
+  if(which==='commit'){
+   dialog(t('Commit to','提交至')+' '+current.branch,files+
+    `<p>${t('Only staged changes will be committed.','只提交以上文件的暂存内容。')}</p><textarea id="gitmsg" rows="4" maxlength="16000" placeholder="${t('Commit message','提交说明')}"></textarea>`+
+    bar(cancel(),b('commitNow',t('Commit locally','提交到本地'),'primary')));
+   $('#gitmsg').focus();return;
+  }
+  dialog(t('Review changes','检查改动'),current.conflicts.map(x=>`<p>${tr('合并冲突')} · ${h(x)}</p>`).join('')+files+
+   items('working',tr('工作区'),t('Stage','暂存'))+
+   (which==='review'?bar(b('close',tr('关闭'))):bar(cancel(),b(which+'Now',which==='stageAll'?t('Stage all listed changes','暂存以上全部改动'):t('Unstage all','取消全部暂存'),'primary'))));
+ }
+ function remotePanel(push){
+  const {remote,remotes,branch,upstream,commits,ahead,behind}=current;
+  if(!remotes.length)return dialog('Git',`<p>${t('Configure one Git remote with a single push URL first.','请先在 Git 中配置单一推送地址的远程仓库。')}</p>`);
+  const dest=upstream.startsWith(remote+'/')?upstream.slice(remote.length+1):branch;
+  dialog(push?t('Review push','检查推送'):t('Link upstream','关联上游分支'),
+   `<p>${h(branch)} · ${h(current.head.slice(0,10))}　${t('Ahead','领先')} ${ahead} · ${t('Behind','落后')} ${behind}</p>
+   <label class="gitfield">${t('Remote','远程仓库')}<select id="gitremote">${remotes.map(x=>`<option value="${h(x.name)}" ${remote===x.name?'selected':''}>${h(x.name)}　${h(x.host+'/'+x.project)}</option>`).join('')}</select></label>`+
+   input('dest',t('Destination branch','目标分支'),dest)+
+   (push?`<label class="gitline"><input type="checkbox" id="setTrack" ${upstream?'':'checked'}>${t('Set as upstream','关联为上游分支')}</label><p>${t('Push this branch without force. Recent commits relative to the current upstream','非强制推送当前分支。以下为相对当前上游的最近提交')}</p>`+
+    commits.map(c=>`<p><code>${h(c.hash)}</code>　${h(c.subject)}</p>`).join(''):'')+
+   bar(cancel(),!push&&upstream?b('untrack',t('Unlink','取消关联')):'',b(push?'pushNow':'trackNow',push?t('Confirm push','确认推送'):t('Link','关联'),'primary')));
+ }
+
+
+ let layout={order:['aside','#canvas','#detail'],widths:[20,42,38],bottom:false,top:false};
+ try{const l=JSON.parse(localStorage.getItem('branchtrace-layout'));if(l?.order?.slice().sort().join()===layout.order.slice().sort().join())layout=l}catch{}
+ const handles=[$('#split'),document.createElement('div')], panes=$('.panes');
+ handles[1].id='split2';panes.append(handles[1]);
+ function applyLayout(){
+  const grid=[];
+  layout.order.forEach((sel,i)=>{
+   $(sel).style.order=2*i;
+   grid.push('minmax('+(sel==='aside'?205:sel==='#detail'?310:210)+'px,'+layout.widths[i]+'fr)');
+   if(i<2){grid.push('0');handles[i].style.order=2*i+1}
+  });
+  panes.style.setProperty('--git-columns',grid.join(' '));
+  $('#gitbar').style.order=layout.bottom?1:0;
+  $('#status').style.order=2;
+  $('#stagebox').style.order=layout.top?-1:0;
+  try{localStorage.setItem('branchtrace-layout',JSON.stringify(layout))}catch{}
+ }
+ handles.forEach((el,i)=>{
+  el.onpointerdown=e=>{
+   el.setPointerCapture(e.pointerId);
+   const w=layout.order.map(s=>$(s).offsetWidth),total=panes.offsetWidth;
+   el.onpointermove=ev=>{
+    const delta=ev.clientX-e.clientX;
+    const n=w.slice();n[i]+=delta;n[i+1]-=delta;
+    if(n.some((v,j)=>v<(layout.order[j]==='#detail'?310:210)))return;
+    layout.widths=n.map(v=>v*100/total);applyLayout();
+   };
+  };
+  el.onlostpointercapture=()=>{el.onpointermove=null};
+ });
+ applyLayout();
+ function layoutPanel(){
+  const labels={'aside':tr('文件'),'#canvas':tr('调用链路'),'#detail':tr('代码详情')};
+  dialog(t('Workspace layout','工作台排版'),layout.order.map((s,i)=>`<div data-pane="${i}" draggable="true" class="gitline gititem">⠿　${labels[s]}<span class="spacer"></span>${b('move:'+i+':-1',icon('left'),'',!i)}${b('move:'+i+':1',icon('right'),'',i===2)}</div>`).join('')+
+  `<p>${t('Drag rows to reorder. Drag the dividers to resize panels.','拖动行调整三栏顺序，拖动分隔线调整宽度。')}</p>`+
+  b('bottom',layout.bottom?t('Move actions to top','操作移至顶部'):t('Move actions to bottom','操作移至底部'),'git-outline')+
+  b('top',layout.top?t('Move staging below files','暂存区移至文件下方'):t('Move staging above files','暂存区移至文件上方'),'git-outline')+bar(b('close',t('Done','完成'),'primary')));
+  let start=-1;
+  document.querySelectorAll('[data-pane]').forEach(el=>{
+   el.ondragstart=e=>{start=+el.dataset.pane;e.dataTransfer.setData('text/plain',String(start))};
+   el.ondragover=e=>e.preventDefault();
+   el.ondrop=e=>{e.preventDefault();if(start>=0)swap(start,+el.dataset.pane)};
+  });
+ }
+ function swap(i,j){
+  for(const a of [layout.order,layout.widths])[a[i],a[j]]=[a[j],a[i]];
+  applyLayout();layoutPanel();
+ }
+ async function write(op,args){
+  const result=await call(op,args);
+  $('#modal').close();undo=result.undo;scope='';
+  toast(result.warning||t('Git operation completed','Git 操作已完成')+(result.hash?' · '+result.hash:''));
+  current=null;refresh();
+ }
+ function confirmHunk(i,action){
+  const block=shown[i],discard=action==='discard';
+  const label=discard?t('Discard this hunk','撤销此块'):t('Reverse in working tree','在工作区反向修改');
+  dialog(label,`<p>${h(activePath)}</p><p>${discard?t('Only these unstaged lines will be restored from the index.','只将这一块未暂存的内容恢复为暂存区版本。'):t('Apply the inverse to this clean file. Commit history stays unchanged.','在未修改的文件上应用反向差异，保留提交历史。')}</p><pre class="gitpreview">${h(block.patch)}</pre>`+
+   bar(cancel(),b('apply:'+i+':'+action,label,discard?'git-danger':'primary')));
+ }
+ async function handle(code){
+  const [op,key,value]=code.split(':'),close=()=>$('#modal').close();
+  switch(op){
+   case 'close':return close();
+   case 'refresh':close();return refresh();
+   case 'enable':
+    if(!S.data.includeWorking||!S.data.canIncludeWorking)return dialog('Git',`<p>${t('Select your checked-out branch or HEAD on the left and include the working tree.','请将左侧设为当前检出的分支或 HEAD，并勾选包含工作区。')}</p>`);
+    if((await call('enable')).enabled){enabled=true;diffMode=true;await sync()}return;
+   case 'disable':home();toolbar();detail();return;
+   case 'blocks':diffMode=!diffMode;scope='';return detail();
+   case 'scope':scope=key;return detail();
+   case 'review':case 'commit':case 'stageAll':case 'unstageAll':return review(op);
+   case 'layout':return layoutPanel();
+   case 'move':return swap(+key,+key+Number(value));
+   case 'top':case 'bottom':layout[op]=!layout[op];applyLayout();return layoutPanel();
+   case 'commitNow':{
+    const message=$('#gitmsg').value.trim();
+    if(!message){$('#gitmsg').focus();return}
+    return write('commit',{message,version:current.version});
+   }
+   case 'stageAllNow':case 'unstageAllNow':return write('all',{action:op==='stageAllNow'?'stage':'unstage',version:current.version});
+   case 'item':return write('file',{path:current[key][+value].path,action:key==='staged'?'unstage':'stage',version:current.version});
+   case 'stage':case 'unstage':return write('file',{path:activePath,action:op,version:current.version});
+   case 'hunk':if(value==='discard'||value==='reverse')return confirmHunk(+key,value);
+   // fall through
+   case 'apply':return write('hunk',{id:shown[+key].id,path:activePath,action:value});
+   case 'restore':return dialog(t('Restore deleted file?','恢复已删除文件？'),'<p>'+h(activePath)+'</p>'+bar(cancel(),b('restoreNow',t('Restore from index','从暂存区恢复'),'primary')));
+   case 'restoreNow':return write('restore',{path:activePath,version:current.version});
+   case 'undo':return write('undo',undo);
+   case 'track':case 'push':return remotePanel(op==='push');
+   case 'trackNow':case 'untrack':case 'pushNow':{
+    const remote=$('#gitremote').value,dest=$('#dest').value.trim();
+    if(op!=='untrack'&&!dest){$('#dest').focus();return}
+    return write(op==='pushNow'?'push':'track',{remote,dest:op==='untrack'?'':dest,track:!!$('#setTrack')?.checked,pushVersion:current.pushVersion});
+   }
+   default:if(op.startsWith('lab'))return GitLabPlugin.open(op,{lab,current,call,t,b,bar,input,cancel,update:value=>{lab=value;draw()}});
+  }
+ }
+ $('#modal').addEventListener('close',()=>{if($('#gltoken'))$('#gltoken').value=''});
+ document.addEventListener('click',async e=>{
+  const button=e.target.closest('[data-git]');
+  if(!button||busy||S.busy)return;
+  busy=true;button.disabled=true;document.body.classList.add('gitbusy');
+  try{await handle(button.dataset.git)}catch(err){fail(err)}
+  finally{busy=false;button.disabled=false;document.body.classList.remove('gitbusy')}
+ });
+ return {mount,home,receive,controls,show};
+})();

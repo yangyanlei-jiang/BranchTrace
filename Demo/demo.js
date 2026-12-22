@@ -25,7 +25,7 @@ function startDemo({graph, ids, route, plugins}) {
     document.title = lang('BranchTrace · Interactive demo', 'BranchTrace · 在线体验');
     const reset = lang('Reset demo', '重置示例');
     header.innerHTML = `
-      <a class="brand" href="${repo}">${logo}BranchTrace</a>
+      <a class="brand" href="${repo}">BranchTrace</a>
       <span class="demo-tag">${lang('Demo','示例')}</span>
       <span class="rule"></span>
       <div class="branch-info">${icon('branch')}<b>${h(example.branch)}</b>${icon('right',14)}${h(example.base)}</div>

@@ -1,0 +1,70 @@
+'use strict';
+// The change vs. the comparison base and the locations of edits are independent.
+const fileTypes = {U:'合并冲突','?':'未跟踪',A:'新增',M:'已修改',D:'已删除',R:'已重命名',C:'已复制',T:'类型变更'};
+const fileLocations = {
+  committed:['commit','已提交'], staged:['layers','已暂存'], working:['edit','工作区'], conflict:['warn','待解决']
+};
+// A conflicted deletion keeps its underlying D for code navigation.
+const cardStatus = f => f.scopes?.includes('conflict') ? 'U' : f.status;
+function fileScopes(f) {
+  if (cardStatus(f)==='U') return ['conflict'];
+  if (f.status==='?') return ['working'];
+  return f.scopes || [];
+}
+function fileCard(f, index, selected) {
+  const status=cardStatus(f);
+  const scopes=fileScopes(f);
+  const path=f.oldPath ? f.oldPath+' → '+f.path : f.path;
+  const title=[path,tr(fileTypes[status]||status),...scopes.map(k=>tr(fileLocations[k][1]))].join(' · ');
+  const old=f.oldPath && (leaf(f.oldPath)===leaf(f.path) ? f.oldPath : leaf(f.oldPath));
+  const location=old || dir(f.path) || tr('仓库根目录');
+  const labels=scopes.map(k=>{
+    const [glyph,label]=fileLocations[k];
+    return `<span class="place" data-location="${k}" title="${tr(label)}">${icon(glyph,13)}<span>${tr(label)}</span></span>`;
+  }).join('');
+  const counts=status==='U' || !(f.additions||f.deletions) ? '<span class="stats">—</span>' : stats(f,true);
+  return `<button class="item file-card ${selected?'current':''}" data-act="file" data-index="${index}" data-status="${h(status)}"
+      title="${h(title)}" aria-label="${h(title)}" aria-pressed="${selected}">
+    <strong><em class="status">${h(status)}</em><span class="clip">${h(leaf(f.path))}</span>${counts}</strong>
+    <small class="item-meta">${old?icon('origin',13):''}<span class="clip">${h(location)}</span>
+      <span class="places">${labels}</span></small></button>`;
+}
+function fileList(q) {
+  const {fileType:type,fileScope:scope,fileBySize:bySize}=S;
+  const order=Object.keys(fileTypes);
+  const selected=S.scope?.path || S.index.get(S.selected)?.path;
+  // Keep the original snapshot indices used by chooseFile after filtering and sorting.
+  const rows=S.changed.map((f,i)=>({f,i,status:cardStatus(f)})).filter(({f,status})=>
+    (!type||status===type) && (!scope||fileScopes(f).includes(scope)) &&
+    (!q||f.path.toLowerCase().includes(q)||f.oldPath?.toLowerCase().includes(q)));
+  rows.sort((a,b)=>
+    Number(b.status==='U')-Number(a.status==='U') ||
+    (bySize ? (b.f.additions+b.f.deletions)-(a.f.additions+a.f.deletions) : order.indexOf(a.status)-order.indexOf(b.status)));
+  const filter=[type && tr(fileTypes[type]),scope && tr(fileLocations[scope][1])].filter(Boolean).join(' · ');
+  $('#fileFilter').classList.toggle('active',!!filter);
+  const label=filter || tr('全部文件');
+  const summary=`<span class="clip">${label}</span><span>· ${rows.length}</span>`;
+  $('#fileTools').innerHTML=`${filter?`<button data-act="fileClear" title="${tr('清除筛选')} · ${label}">${summary}${icon('close',13)}</button>`:summary}
+    <button data-act="fileSort" title="${tr(bySize?'按状态':'按改动量')}">${tr(bySize?'按改动量':'按状态')}${icon('sort',13)}</button>`;
+  $('#items').innerHTML=rows.map(({f,i})=>fileCard(f,i,selected===f.path)).join('') ||
+    `<div class="nothing">${tr(q||filter?'没有匹配结果':'暂无改动')}</div>`;
+}
+function fileFilterDialog() {
+  const types=Object.entries(fileTypes).map(([key,label])=>
+    `<button data-act="fileType" data-id="${key}" data-status="${key}" aria-pressed="${S.fileType===key}">
+      <em class="status">${key}</em>${tr(label)}<span class="spacer"></span>${S.changed.filter(f=>cardStatus(f)===key).length}</button>`);
+  const locations=Object.entries(fileLocations).filter(([key])=>key!=='conflict').map(([key,[glyph,label]])=>
+    `<button data-act="fileScope" data-id="${key}" aria-pressed="${S.fileScope===key}">${icon(glyph)}${tr(label)}</button>`);
+  dialog(tr('筛选文件'),`<h3>${tr('变更类型')}</h3><div class="file-filters">${types.join('')}</div>
+    <h3>${tr('改动位置')}</h3><div class="file-filters locations">${locations.join('')}</div>
+    <div class="actions"><button data-act="fileClear">${tr('清除筛选')}</button></div>`);
+}
+function updateFileList(act,id) {
+  if (act==='fileSort') S.fileBySize=!S.fileBySize;
+  else if (act==='fileClear') S.fileType=S.fileScope='';
+  else S[act]=S[act]===id?'':id;
+  fileList($('#search').value.trim().toLowerCase());
+  $('#items').scrollTop=0;
+  if (act==='fileSort') $('[data-act="fileSort"]').focus();
+  else $('#fileFilter').focus();
+}

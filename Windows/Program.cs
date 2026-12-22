@@ -36,7 +36,9 @@ internal sealed partial class MainWindow : Form
     Rectangle previousBounds;
     TaskCompletionSource? delivered;
     int sequence;
-    bool CanLoad => ready && !reading && !workerBusy && extensions.Count != 0;
+    bool gitBusy, gitEnabled;
+    string? trustedRoot;
+    bool CanLoad => !gitBusy && ready && !reading && !workerBusy && extensions.Count != 0;
     string Local(string en, string zh) => language == "zh" ? zh : en;
 
     internal MainWindow(string? input)
@@ -193,6 +195,10 @@ internal sealed partial class MainWindow : Form
             message.TryGetProperty("value", out var value);
             switch (action)
             {
+                case "workbench":
+                    var copy = message.Clone();
+                    BeginInvoke(() => Workbench(copy));
+                    break;
                 case "ready" when !ready:
                     ready = true;
                     Emit("init", new { engine, language, recent, platform = "windows", version = Version });
@@ -319,6 +325,8 @@ internal sealed partial class MainWindow : Form
             }
             Emit("snapshotEnd");
             root = nextRoot;
+            if (root != trustedRoot) trustedRoot = null;
+            gitEnabled = snapshot["includeWorking"] is true;
             paths = nextPaths;
             recent = recent.Prepend(root).Distinct(StringComparer.OrdinalIgnoreCase).Take(6).ToArray();
             SavePreferences();
@@ -335,6 +343,44 @@ internal sealed partial class MainWindow : Form
             reading = false;
             if (!IsDisposed) OpenPending();
         }
+    }
+
+    async void Workbench(JsonElement request)
+    {
+        if (!request.TryGetProperty("id", out var key) || !key.TryGetInt32(out var id)) return;
+        if (root == null || Field(request,"root") != root || !gitEnabled || gitBusy || reading)
+        {
+            Emit("workbench", new { id, error = "Refresh the current working tree." });
+            return;
+        }
+        gitBusy = true;
+        try
+        {
+            if (Field(request,"op") == "enable")
+            {
+                var enabled = MessageBox.Show(this, root + "\n\n" + Local("Only enable operations for trusted repositories. Git may run configured filters, helpers and hooks.", "仅对可信仓库启用。Git 可能执行已配置的过滤器、凭据助手和钩子。"),
+                    Local("Enable Git operations?", "启用 Git 操作？"), MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) == DialogResult.OK;
+                if (enabled) trustedRoot = root;
+                Emit("workbench", new { id, data = new { enabled } });
+                return;
+            }
+            if (trustedRoot != root) throw new InvalidOperationException();
+            var info = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory,"BranchTraceGit.exe")) {
+                WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardInput = true, RedirectStandardOutput = true,
+                StandardInputEncoding = new UTF8Encoding(false), StandardOutputEncoding = Encoding.UTF8
+            };
+            using var process = Process.Start(info) ?? throw new InvalidOperationException();
+            var output = process.StandardOutput.ReadToEndAsync();
+            await process.StandardInput.WriteAsync(request.GetRawText());
+            process.StandardInput.Close();
+            await process.WaitForExitAsync();
+            using var json = JsonDocument.Parse(await output);
+            if (json.RootElement.TryGetProperty("data", out var data)) Emit("workbench", new { id, data });
+            else Emit("workbench", new { id, error = Field(json.RootElement,"error") });
+        }
+        catch (Exception) { Emit("workbench", new { id, error = "Git workbench failed. Refresh before retrying." }); }
+        finally { gitBusy = false; if (!IsDisposed) OpenPending(); }
     }
 
     void Reveal(string directory, string path)

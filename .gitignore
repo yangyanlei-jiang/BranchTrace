@@ -6,6 +6,7 @@ build/
 *.zip
 .swiftpm/
 xcuserdata/
+!/Demo/favicon.png
 
 Windows/bin/
 Windows/obj/

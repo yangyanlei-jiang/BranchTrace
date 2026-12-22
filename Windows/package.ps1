@@ -9,6 +9,8 @@ $zip = Join-Path $stage "BranchTrace-Windows-x64.zip"
 try {
     dotnet publish Windows/BranchTrace.csproj -c Release -r win-x64 --self-contained -o $app
     if ($LASTEXITCODE -ne 0) { throw "Windows publish failed" }
+    go -C Workbench build -trimpath -ldflags="-s -w" -o (Join-Path $app "BranchTraceGit.exe") .
+    if ($LASTEXITCODE -ne 0) { throw "Git workbench build failed" }
     $binary = Join-Path $app "BranchTrace.exe"
     $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($binary)
     if ($info.ProductName -ne "BranchTrace" -or "$($info.FileMajorPart).$($info.FileMinorPart).$($info.FileBuildPart)" -ne $version) {
@@ -24,6 +26,9 @@ try {
     }
     if ((Get-FileHash $binary).Hash -ne (Get-FileHash (Join-Path $verify "BranchTrace/BranchTrace.exe")).Hash) {
         throw "Executable mismatch"
+    }
+    if ((Get-FileHash (Join-Path $app "BranchTraceGit.exe")).Hash -ne (Get-FileHash (Join-Path $verify "BranchTrace/BranchTraceGit.exe")).Hash) {
+        throw "Git workbench mismatch"
     }
     Move-Item -LiteralPath $zip -Destination (Join-Path $build "BranchTrace-Windows-x64.zip") -Force
 }

@@ -24,7 +24,7 @@ globalThis.exampleSnapshot = function exampleSnapshot() {
         ...body, ''
       ].join('\n');
     }
-    return { path, status: changed ? 'M' : ' ', changed, additions, deletions, patch, content };
+    return { path, status: changed ? 'M' : ' ', scopes: changed ? ['committed'] : [], changed, additions, deletions, patch, content };
   }
 
   return {

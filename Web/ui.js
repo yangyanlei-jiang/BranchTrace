@@ -5,6 +5,7 @@ const h = escapeText;
 const leaf = path => path.split('/').pop();
 const dir = path => path.slice(0, path.lastIndexOf('/') + 1);
 const icons = {
+  up:'M12 16V3m-6 6 6-6 6 6M4 15v5h16v-5',
   crown:'M3 6l5 4 4-7 4 7 5-4-2 11H5zM6 20h12',
   swap:'M3 8h17l-4-4M21 16H4l4 4',
   globe:'M22 12A10 10 0 1 1 2 12a10 10 0 1 1 20 0M2 12h20M12 2c6 5 6 15 0 20M12 2c-6 5-6 15 0 20',
@@ -30,14 +31,17 @@ const icons = {
   box:'m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5',
   panel:'M3 4h18v16H3zM10 4v16M6 9v.1M6 13v.1',
   layers:'m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5',
+  edit:'M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4',
+  commit:'M1 12h6m10 0h6M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0',
+  filter:'M3 7h5m5 0h8M3 17h10m5 0h3M13 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M18 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
+  sort:'M12 4v16m-6-6 6 6 6-6', origin:'M3 4v6q0 4 4 4h13m-6-6 6 6-6 6',
   home:'M3 10l9-8 9 8v11h-7v-7h-4v7H3z'
 };
 function icon(key, size = 16) {
   return `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[key]}"/></svg>`;
 }
-const logo = `<svg class="logo" width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#142e39"/><path d="M8 17.6C8 11.5 16.5 15.3 16.5 7.5" stroke="#4df0ba" stroke-width="2" fill="none"/><circle cx="16.5" cy="7.5" r="2.8" fill="#4df0ba"/><g fill="#142e39" stroke="#fff" stroke-width="1.8"><path d="M8 8.5V15.5"/><circle cx="8" cy="6.3" r="2"/><circle cx="8" cy="17.6" r="2"/></g></svg>`;
 const actionButton = (act, glyph, title, cls = '') => `<button class="square ${cls}" data-act="${act}" title="${h(title)}" aria-label="${h(title)}">${icon(glyph)}</button>`;
-const stats = obj => `<span class="stats"><b>+${obj.additions || 0}</b><b>−${obj.deletions || 0}</b></span>`;
+const stats = (obj,compact=false) => `<span class="stats"><b${compact&&!obj.additions?' hidden':''}>+${obj.additions || 0}</b><b${compact&&!obj.deletions?' hidden':''}>−${obj.deletions || 0}</b></span>`;
 const glyph = n => n.kind === 'constant' ? 'lock' : n.kind === 'route' ? 'route' : n.kind === 'file' ? 'file' : n.kind === 'controller' ? 'box' : 'code';
 const methodTitle = n => n.kind === 'constant' ? n.constants?.[0]?.name || n.name :
   n.kind === 'route' ? n.route : n.kind === 'file' ? leaf(n.path) : n.name + '()';

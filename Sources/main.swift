@@ -18,7 +18,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     private var pending: URL?
     private var generation = 0
     private var checkingUpdate = false
-    private var canLoad: Bool { !workerBusy && reading == nil && !sourceExtensions.isEmpty }
+    private var gitBusy = false
+    private var gitEnabled = false
+    private var trustedRoot: URL?
+    private var canLoad: Bool { !gitBusy && !workerBusy && reading == nil && !sourceExtensions.isEmpty }
 
     private var canvasOwnsFullScreen = false
     private var enteringFullScreen = false
@@ -267,6 +270,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             guard generation == token else { return }
             // A failed or interrupted transfer must not replace the active repo.
             root = URL(fileURLWithPath: path)
+            if root != trustedRoot { trustedRoot = nil }
+            gitEnabled = header["includeWorking"] as? Bool == true
             paths = nextPaths
             recent = Array(([path] + recent.filter { $0 != path }).prefix(6))
             UserDefaults.standard.set(recent, forKey: "recentRoots")
@@ -322,6 +327,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
               web.url?.standardizedFileURL.path == index.standardizedFileURL.path,
               let body = message.body as? [String: Any], let action = body["action"] as? String else { return }
         switch action {
+        case "workbench":
+            guard let id = body["id"] as? Int else { return }
+            guard let dir = root, body["root"] as? String == dir.path, !gitBusy, reading == nil, gitEnabled,
+                  let op = body["op"] as? String else {
+                emit("workbench", ["id": id, "error": "Refresh the current working tree."])
+                return
+            }
+            if op == "enable" {
+                let alert = NSAlert()
+                alert.messageText = text("Enable Git operations?", "启用 Git 操作？")
+                alert.informativeText = dir.path + "\n\n" + text("Only enable this for trusted repositories. Git may run configured filters, helpers and hooks. Changes require your actions.", "仅对可信仓库启用。Git 可能执行已配置的过滤器、凭据助手和钩子。写操作由你主动触发。")
+                alert.addButton(withTitle: text("Enable", "启用"))
+                alert.addButton(withTitle: text("Cancel", "取消"))
+                gitBusy = true
+                let enabled = alert.runModal() == .alertFirstButtonReturn
+                gitBusy = false
+                if enabled { trustedRoot = dir }
+                emit("workbench", ["id": id, "data": ["enabled": enabled]])
+                loadPending()
+                return
+            }
+            guard trustedRoot == dir, let data = try? JSONSerialization.data(withJSONObject: body) else {
+                emit("workbench", ["id": id, "error": "Enable Git for this project first."])
+                return
+            }
+            gitBusy = true
+            DispatchQueue.global(qos: .userInitiated).async {
+                let response = Workbench.run(data, in: dir)
+                DispatchQueue.main.async {
+                    self.gitBusy = false
+                    self.emit("workbench", response.merging(["id": id]) { _, id in id })
+                    self.loadPending()
+                }
+            }
         case "ready":
             do {
                 let plugins = try FileManager.default.contentsOfDirectory(at: resource.appendingPathComponent("plugins"),

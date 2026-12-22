@@ -11,14 +11,19 @@
 <main id="home"></main>
 <main id="desk" hidden>
   <header id="toolbar"></header>
+  <div id="gitbar" hidden></div>
   <div class="panes">
     <aside>
       <div class="sidehead">
         <div id="modes" class="segmented"></div>
-        <label class="search"><span id="magnifier"></span><input type="search" id="search" placeholder="Search routes, code, files" autocomplete="off" spellcheck="false"><kbd>⌘F</kbd></label>
+        <div class="side-search">
+          <label class="search"><span id="magnifier"></span><input type="search" id="search" placeholder="Search routes, code, files" autocomplete="off" spellcheck="false"><kbd>⌘F</kbd></label>
+          <button id="fileFilter" class="square" data-act="fileFilter" aria-haspopup="dialog" hidden></button>
+        </div>
+        <div id="fileTools" hidden></div>
       </div>
       <div id="items"></div>
-      <button id="plugins" data-act="plugins"></button>
+      <div id="stagebox" hidden></div><button id="plugins" data-act="plugins"></button>
     </aside>
     <section id="canvas">
       <div id="graphhead"></div>
@@ -48,6 +53,9 @@
 <script src="changes.js"></script>
 <script src="inspector.js"></script>
 <script src="watch.js"></script>
+<script src="files.js"></script>
+<script src="workbench.js"></script>
+<script src="gitlab.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

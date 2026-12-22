@@ -40,7 +40,7 @@ for (const [,name] of html.matchAll(/(?:src|href)="([\w.-]+\.(?:css|js))"/g)) {
   copyFileSync(new URL(name, web), join(out, name));
 }
 copyFileSync(new URL('../LICENSE', import.meta.url), join(out, 'LICENSE.txt'));
-for (const file of ['demo.css', 'favicon.svg']) {
+for (const file of ['demo.css', 'favicon.png']) {
   copyFileSync(new URL(file, import.meta.url), join(out, file));
 }
 const script = read(new URL('demo.js', import.meta.url));
@@ -48,7 +48,7 @@ writeFileSync(join(out, 'demo.js'), script + '\nstartDemo(' + JSON.stringify(dem
 writeFileSync(join(out, 'index.html'), html
   .replace('<title>BranchTrace</title>', '<title>BranchTrace · Interactive demo</title>')
   .replace('</head>', `<meta name="description" content="Explore a Git diff from the order API to the coupon and inventory code. Try BranchTrace in your browser with a sample repository.">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.png" type="image/png" sizes="96x96">
 <link rel="stylesheet" href="demo.css">
 </head>`)
   .replace('<body>', `<body>
