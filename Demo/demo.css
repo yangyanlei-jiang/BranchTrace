@@ -1,0 +1,137 @@
+/* The demo has a fixed example, a browser toolbar and no native file actions. */
+#home, #toolbar, .editor-settings, .search kbd, #panels, #desk.fullscreen #tour { display:none; }
+#desk { height:100dvh; }
+#demo-bar { gap:10px; height:60px; padding:0 20px; }
+#demo-bar a {
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  white-space:nowrap;
+  text-decoration:none;
+}
+#demo-bar .brand { color:var(--ink); gap:9px; }
+.demo-tag {
+  font-size:11.5px;
+  font-weight:600;
+  padding:4px 8px;
+  color:var(--accent);
+  background:var(--mint);
+  border-radius:6px;
+  white-space:nowrap;
+}
+.branch-info {
+  display:flex;
+  align-items:center;
+  gap:9px;
+  color:#607282;
+  font:12px var(--mono);
+}
+.branch-info b { color:var(--ink); }
+#demo-bar .primary { padding:8px 13px; border-radius:8px; }
+.github { padding:8px 6px; color:#435865; font-weight:550; }
+.github:hover { color:var(--accent); }
+.github svg { transform:rotate(-45deg); }
+#tour {
+  display:flex;
+  flex:none;
+  align-items:center;
+  gap:20px;
+  min-height:54px;
+  padding:8px 18px;
+  border-bottom:1px solid #d7e8e5;
+  background:#f2faf8;
+}
+.steps, .steps span {
+  display:flex;
+  align-items:center;
+}
+.steps { gap:4px; color:#819e98; }
+.steps button { color:#365950; font-weight:550; padding:6px 10px; }
+.steps button:hover { background:#e0f1eb; }
+.steps span {
+  flex:none;
+  justify-content:center;
+  font:600 11px var(--mono);
+  border:1px solid #bdd9d3;
+  border-radius:50%;
+  width:19px;
+  height:19px;
+}
+.steps [aria-pressed=true] { color:var(--accent); background:#d9f1e9; }
+.steps [aria-pressed=true] span { color:white; background:var(--accent); border-color:var(--accent); }
+#tour p {
+  color:#49665f;
+  font-size:13px;
+  line-height:1.45;
+  padding-left:20px;
+  border-left:1px solid #c4dfd7;
+}
+#toast { z-index:8; text-align:center; }
+@media (max-height:780px) {
+  .detail-title, #graphhead { height:40px; }
+  .detail-name { margin-top:1px; }
+  .watch-tools { padding-top:4px; }
+  .tabs, .watch-tools + .tabs { height:35px; margin-top:2px; }
+  .links { padding:5px 10px; }
+  .links h4 { padding-block:3px; }
+  .links .row { padding-block:5px; }
+}
+@media (max-width:959px) {
+  #demo-bar { padding:0 12px; gap:6px; height:53px; }
+  .branch-info, #demo-bar .rule, #split, #graphhead [data-act=full], #status { display:none; }
+  .panes { display:flex; }
+  .panes > * { flex:1; }
+  #desk:not([data-view=browse]) aside,
+  #desk:not([data-view=graph]) #canvas,
+  #desk:not([data-view=code]) #detail { display:none; }
+  #detail, aside { border:none; }
+  .search input { font-size:16px; }
+  #tour { padding:9px 15px; gap:12px; }
+  #tour p { font-size:12.5px; padding-left:12px; }
+  #panels {
+    display:flex;
+    flex:none;
+    background:white;
+    gap:6px;
+    padding:6px 10px max(6px,env(safe-area-inset-bottom));
+    border-top:1px solid var(--line);
+  }
+  #panels button { flex:1; height:39px; font-weight:550; color:#536978; }
+  #panels button[aria-pressed=true] { color:var(--accent); background:var(--mint); }
+  .tabs button:not(.square),.codearea { font-size:13px; }
+  .watch-tools { padding-top:4px; }
+  #graphhead,.detail-title { height:42px; }
+  #zoom { left:9px; bottom:10px; }
+  #legend { bottom:10px; }
+  #toast { bottom:65px; width:max-content; max-width:90vw; }
+}
+@media (max-width:700px) {
+  #tour { display:block; padding:8px 12px; }
+  .steps { gap:2px; }
+  .steps button { flex:1; padding:6px 3px; gap:5px; }
+  #tour p { border:0; margin:7px 3px 0; padding:0; }
+  #demo-bar .github { display:none; }
+}
+@media (max-width:520px) {
+  .demo-tag { font-size:10px; padding:4px; margin-left:3px; }
+  #demo-bar { gap:3px; }
+  #demo-bar .brand { font-size:16px; gap:6px; }
+  #demo-bar .logo { width:26px; height:26px; }
+  #demo-bar .primary { padding:8px 9px; font-size:12px; }
+  #demo-bar .locale { padding:6px; }
+  .tabs:has(.editor-settings) { gap:12px; }
+}
+@media (max-width:389px) {
+  .demo-tag { display:none; }
+}
+@media (max-width:365px) {
+  #demo-bar .primary svg, #demo-bar .locale svg, #panels svg { display:none; }
+  .steps button { font-size:12px; }
+}
+@media (max-height:540px) {
+  #tour p, .links { display:none; }
+  #tour { padding:3px 14px; min-height:0; }
+  #graphhead,.detail-title { height:35px; }
+  .detail-name { margin:0; }
+  .tabs { height:34px; }
+}

@@ -1,0 +1,49 @@
+// From the repository root: node Demo/build.mjs <new-output-directory>
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { strict as assert } from 'node:assert';
+
+const out = process.argv[2];
+assert(out, 'Provide a new directory for the demo');
+const web = new URL('../Web/', import.meta.url);
+const read = url => readFileSync(url, 'utf8');
+
+// Analyze only the bundled example, using the same module order as the desktop worker.
+// The published site needs neither repository access nor a backend.
+for (const file of ['analyzer', 'changes', 'constant-declarations', 'constant-imports', 'constants', 'example']) {
+  await import(new URL(file + '.js', web));
+}
+for (const name of readdirSync(new URL('plugins/', web)).sort()) {
+  if (name.endsWith('.js')) await import(new URL('plugins/' + name, web));
+}
+const snapshot = exampleSnapshot();
+const graph = analyzeTrace(snapshot);
+const steps = ['create', 'discount', 'reserve'];
+const route = graph.nodes.find(n => n.route === 'POST /api/orders');
+assert(route && graph.entries.includes(route.id), 'Missing order endpoint');
+assert.deepEqual(graph.warnings, []);
+const ids = steps.map(name => {
+  const matches = graph.nodes.filter(n => n.name === name && n.changed);
+  assert.equal(matches.length, 1, 'Expected one changed method named ' + name);
+  return matches[0].id;
+});
+for (const id of ids.slice(1)) {
+  assert(graph.edges.some(e => e.from === ids[0] && e.to === id), 'Missing order call');
+}
+const demo = {graph, ids, route:route.id, plugins:BranchTrace.plugins()};
+
+// Reuse the app's markup and scripts. Never publish a checkout or the desktop bundles.
+const html = read(new URL('index.html', web));
+assert(html.includes('</head>') && html.includes('</body>') && html.includes('src="app.js"'));
+mkdirSync(out);
+for (const [,name] of html.matchAll(/(?:src|href)="([\w.-]+\.(?:css|js))"/g)) {
+  copyFileSync(new URL(name, web), join(out, name));
+}
+copyFileSync(new URL('../LICENSE', import.meta.url), join(out, 'LICENSE.txt'));
+copyFileSync(new URL('demo.css', import.meta.url), join(out, 'demo.css'));
+const script = read(new URL('demo.js', import.meta.url));
+writeFileSync(join(out, 'demo.js'), script + '\nstartDemo(' + JSON.stringify(demo) + ');\n');
+writeFileSync(join(out, 'index.html'), html
+  .replace('<title>BranchTrace</title>', '<title>BranchTrace · Interactive demo</title>')
+  .replace('</head>', '<link rel="stylesheet" href="demo.css">\n</head>')
+  .replace('</body>', '<script src="demo.js"></script>\n</body>'));
