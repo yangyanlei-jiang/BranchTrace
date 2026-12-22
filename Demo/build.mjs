@@ -40,10 +40,20 @@ for (const [,name] of html.matchAll(/(?:src|href)="([\w.-]+\.(?:css|js))"/g)) {
   copyFileSync(new URL(name, web), join(out, name));
 }
 copyFileSync(new URL('../LICENSE', import.meta.url), join(out, 'LICENSE.txt'));
-copyFileSync(new URL('demo.css', import.meta.url), join(out, 'demo.css'));
+for (const file of ['demo.css', 'favicon.svg']) {
+  copyFileSync(new URL(file, import.meta.url), join(out, file));
+}
 const script = read(new URL('demo.js', import.meta.url));
 writeFileSync(join(out, 'demo.js'), script + '\nstartDemo(' + JSON.stringify(demo) + ');\n');
 writeFileSync(join(out, 'index.html'), html
   .replace('<title>BranchTrace</title>', '<title>BranchTrace · Interactive demo</title>')
-  .replace('</head>', '<link rel="stylesheet" href="demo.css">\n</head>')
+  .replace('</head>', `<meta name="description" content="Explore a Git diff from the order API to the coupon and inventory code. Try BranchTrace in your browser with a sample repository.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="demo.css">
+</head>`)
+  .replace('<body>', `<body>
+<noscript>
+  <p class="notice">Enable JavaScript to try BranchTrace, or <a href="https://github.com/yangyanlei-jiang/BranchTrace#readme">watch the demo on GitHub</a>.</p>
+  <p class="notice" lang="zh-CN">请启用 JavaScript 体验 BranchTrace，或<a href="https://github.com/yangyanlei-jiang/BranchTrace/blob/main/README.zh-CN.md">在 GitHub 查看动图</a>。</p>
+</noscript>`)
   .replace('</body>', '<script src="demo.js"></script>\n</body>'));
