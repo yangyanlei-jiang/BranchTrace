@@ -7,17 +7,18 @@
 </p>
 
 <p align="center">
+  <a href="https://yangyanlei-jiang.github.io/BranchTrace/?lang=en"><strong>Try the live demo →</strong></a> · Explore the sample repository without installing anything.<br>
   <a href="https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-Install-macOS.dmg"><strong>Download for macOS</strong></a> · <a href="https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-Windows-x64.zip"><strong>Download for Windows x64</strong></a> · <a href="#install-with-homebrew">Homebrew</a><br>
   <a href="README.zh-CN.md">简体中文</a> · <a href="#install-on-macos">macOS setup</a> · <a href="#install-on-windows">Windows setup</a> · <a href="#language-plugins">Languages</a>
 </p>
 
-![BranchTrace demo following POST /api/orders through create() to the coupon limit in discount() and the inventory lock in reserve().](docs/demo.gif)
+[![BranchTrace demo following POST /api/orders through create() to the coupon limit in discount() and the inventory lock in reserve().](docs/demo.gif)](https://yangyanlei-jiang.github.io/BranchTrace/?lang=en)
 
 **Why did a branch called `feat/order-discount` change inventory locking?**
 
 In the built-in example, `POST /api/orders` and `OrderController.store()` are unchanged. Follow the next call to `OrderService.create()` and you’ll see two new steps. It now applies a coupon and reserves stock.
 
-Choose **Try example** on the start screen, select **`POST /api/orders`** under **Traces**, then click the two methods below `create()`. You can try this without opening a repository.
+In the browser, select **Discount** and **Stock** to compare the two changes. In the desktop app, choose **Try example**, select `POST /api/orders` under **Traces**, then click the two methods below `create()`.
 
 | Method | What changed | What would you test? |
 | --- | --- | --- |

@@ -7,17 +7,18 @@
 </p>
 
 <p align="center">
+  <a href="https://yangyanlei-jiang.github.io/BranchTrace/?lang=zh"><strong>在线体验 →</strong></a> · 无需安装，直接查看示例仓库<br>
   <a href="https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-Install-macOS.dmg"><strong>下载 macOS 版</strong></a> · <a href="https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-Windows-x64.zip"><strong>下载 Windows x64 版</strong></a> · <a href="#使用-homebrew-安装">Homebrew</a><br>
   <a href="README.md">English</a> · <a href="#在-mac-上安装">Mac 安装指南</a> · <a href="#在-windows-上安装">Windows 安装指南</a> · <a href="#语言插件">支持的语言</a>
 </p>
 
-![从 POST /api/orders 沿调用链进入 create()，依次点开 discount() 和 reserve()，查看优惠上限与库存锁的改动。](docs/demo.gif)
+[![从 POST /api/orders 沿调用链进入 create()，依次点开 discount() 和 reserve()，查看优惠上限与库存锁的改动。](docs/demo.gif)](https://yangyanlei-jiang.github.io/BranchTrace/?lang=zh)
 
 **一个叫 `feat/order-discount` 的分支，为什么还改了库存锁？**
 
 在内置示例里，下单接口 `POST /api/orders` 和入口方法 `OrderController.store()` 都没改。顺着调用链点开 `OrderService.create()`，可以看到两处新调用，分别负责计算优惠和预留库存。
 
-打开应用，点 **Try example（体验示例）**，无需关联自己的仓库。在左侧「入口」选中 **`POST /api/orders`**，再分别点开 `create()` 下方的两个方法。
+在线体验时，点击「计算优惠」和「预留库存」就能对照两处改动。使用桌面版时，点 **Try example（体验示例）**，在左侧「入口」选中 `POST /api/orders`，再点开 `create()` 下方的两个方法。
 
 | 方法 | 这次改了什么 | 值得回归的场景 |
 | --- | --- | --- |
