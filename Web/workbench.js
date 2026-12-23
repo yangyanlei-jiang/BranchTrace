@@ -70,6 +70,37 @@ const DeskGit = (() => {
   box.hidden=false;
   box.innerHTML=`<div class="gitline">${icon('layers',15)}<b>${t('Staging','暂存区')}</b><span class="spacer"></span>${b('review',staged.length+' / '+total+' '+t('files','文件')+icon('next',12))}</div><div class="gitline">${b('unstageAll',t('Unstage all','全部取消暂存'),'',!staged.length)}${b('stageAll',icon('plus',13)+t('Stage all','全部暂存'),'git-outline',!working.length)}</div>`;
  }
+ const editable=()=>!S.demo && S.data?.includeWorking && S.data?.canIncludeWorking;
+ async function enable(){
+  if(active())return true;
+  if(!editable()||!(await call('enable')).enabled)return false;
+  enabled=true;
+  return true;
+ }
+ function hunkTools(f,index,block){
+  if(!editable()||(!block&&(f.status!=='M'||!f.path)))return '';
+  const ops={stage:t('Stage hunk','暂存区块'),unstage:t('Unstage hunk','取消暂存区块'),discard:t('Discard hunk','放弃区块'),reverse:t('Reverse','反向修改')};
+  const scopes=block?[block.scope]:fileScopes(f);
+  const actions=block?.actions || (scopes.length!==1?[]:scopes[0]==='working'?['stage','discard']:scopes[0]==='staged'?['unstage']:[]);
+  const key=block?'hunk:'+block.index:'inline:'+index;
+  const badge=block?`<small>${tr(fileLocations[block.scope][1])}</small>`:'';
+  const buttons=actions.map(a=>b(key+':'+a,ops[a],a==='discard'||a==='reverse'?'git-red':'')).join('');
+  const mixed=!block&&scopes.length>1?b('layers',t('View Git hunks','分块操作')):'';
+  return badge+`<span class="hunk-tools">${buttons||mixed}</span>`;
+ }
+ // A combined branch patch is not necessarily applicable to the index. Match
+ // the entire displayed hunk to a fresh Git layer before requesting a write.
+ async function inlineHunk(index,action){
+  const f=S.files.get(activePath), data=S.data;
+  if(!f||!await enable())return;
+  if(!current)await sync();
+  const {blocks}=await call('diff',{path:f.path});
+  if(data!==S.data||f.path!==activePath)return;
+  const section=f.patch.split(/^@@ /m)[index+1];
+  const matches=blocks.filter(x=>x.patch==='@@ '+section && x.scope===fileScopes(f)[0] && x.actions.includes(action));
+  if(matches.length!==1)throw Error(t('The hunk differs from the current Git layer. Refresh and review Git hunks.','区块与实时 Git 差异不一致，请刷新后查看分块操作。'));
+  return applyHunk(matches[0],action);
+ }
  function controls(f){
   if(!current||!active()||!f.changed)return '';
   const has=key=>current[key].some(x=>x.path===f.path);
@@ -79,8 +110,27 @@ const DeskGit = (() => {
  }
  async function show(f){
   activePath=f.path;shown=[];
-  if(!diffMode||!active()||!current||!f.changed)return;
+  if(!active()||!current||!f.changed)return;
   const area=$('#detail .codearea');
+  if(!diffMode){
+   // Mixed files can contain disjoint staged and unstaged edits. Bind only
+   // exact matches, leaving overlapping changes in the layer picker.
+   if(f.status!=='M'||fileScopes(f).length<2||!area.querySelector('[data-git="layers"]'))return;
+   try{
+    const {blocks}=await call('diff',{path:f.path});
+    if(!area.isConnected||diffMode||!active())return;
+    const byPatch=new Map();
+    blocks.forEach((x,index)=>byPatch.set(x.patch,byPatch.has(x.patch)?null:{...x,index}));
+    const sections=f.patch.split(/^@@ /m);
+    shown=blocks;
+    for(const trigger of area.querySelectorAll('[data-git="layers"]')){
+     const index=Number(trigger.closest('.hunk').dataset.section);
+     const block=byPatch.get('@@ '+sections[index+1]);
+     if(block?.actions.length)trigger.closest('.hunk-tools').outerHTML=hunkTools(f,index,block);
+    }
+   }catch{ /* The layer picker can still request the current diff. */ }
+   return;
+  }
   $('#detail .tabs').hidden=true;
   $('#detail .pages')?.remove();
   area.innerHTML='<div class="notice">'+t('Reading changes…','正在读取改动…')+'</div>';
@@ -92,7 +142,6 @@ const DeskGit = (() => {
    const res=await call('diff',{path:f.path});
    if(!valid())return;
    shown=res.blocks;
-   const ops={stage:t('Stage hunk','暂存此块'),unstage:t('Unstage','取消暂存'),discard:t('Discard','撤销此块'),reverse:t('Reverse','反向修改')};
    const loc={working:tr('工作区'),staged:tr('已暂存'),committed:tr('已提交')};
    if(!shown.length){
     area.innerHTML=`<div class="notice">${t('Use whole-file actions for this change.','此类改动请按文件操作。')}</div>`+patchRows(f,{hunks:[]},true).slice(0,500).map(r=>r()).join('');return;
@@ -101,9 +150,8 @@ const DeskGit = (() => {
    area.innerHTML='<div class="gitline gitfilters">'+['',...new Set(shown.map(x=>x.scope))].map(k=>b('scope:'+k,loc[k]||t('All','全部'),scope===k?'on':'')).join('')+'</div>'+
     shown.map((x,i)=>{
      if(scope&&scope!==x.scope)return '';
-     const lines=patchRows({patch:x.patch,status:'M'},{hunks:[]},true);
-     return `<div class="gitline gitpiece">${icon(fileLocations[x.scope][0],14)}${loc[x.scope]}<span class="spacer"></span>${lines.length>501?'':x.actions.map(a=>b('hunk:'+i+':'+a,ops[a],a==='discard'||a==='reverse'?'git-red':'git-outline')).join('')}</div>`+
-      lines.slice(0,501).map(fn=>fn()).join('')+(lines.length>501?'<div class="notice">'+t('Large hunk. Use file actions.','大型改动块请按文件操作。')+'</div>':'');
+     const lines=patchRows({patch:x.patch,status:'M'},{hunks:[]},true,{...x,index:i});
+     return lines.slice(0,501).map(fn=>fn()).join('')+(lines.length>501?'<div class="notice">'+t('Large hunk. Use file actions.','大型改动块请按文件操作。')+'</div>':'');
     }).join('');
   }catch(e){if(valid())area.innerHTML='<div class="notice">'+h(e.message)+'</div>'}
  }
@@ -189,20 +237,45 @@ const DeskGit = (() => {
   toast(result.warning||t('Git operation completed','Git 操作已完成')+(result.hash?' · '+result.hash:''));
   current=null;refresh();
  }
- function confirmHunk(i,action){
-  const block=shown[i],discard=action==='discard';
-  const label=discard?t('Discard this hunk','撤销此块'):t('Reverse in working tree','在工作区反向修改');
+ let pendingWrite;
+ function applyHunk(block,action){
+  const args={id:block.id,path:activePath,action};
+  if(action==='stage'||action==='unstage')return write('hunk',args);
+  pendingWrite={data:S.data,op:'hunk',args};
+  const discard=action==='discard';
+  const label=discard?t('Discard this hunk','放弃区块'):t('Reverse in working tree','在工作区反向修改');
   dialog(label,`<p>${h(activePath)}</p><p>${discard?t('Only these unstaged lines will be restored from the index.','只将这一块未暂存的内容恢复为暂存区版本。'):t('Apply the inverse to this clean file. Commit history stays unchanged.','在未修改的文件上应用反向差异，保留提交历史。')}</p><pre class="gitpreview">${h(block.patch)}</pre>`+
-   bar(cancel(),b('apply:'+i+':'+action,label,discard?'git-danger':'primary')));
+   bar(cancel(),b('confirmWrite',label,discard?'git-danger':'primary')));
+ }
+ async function singleFile(index,action){
+  const file=S.changed[index], data=S.data;
+  if(!file)return;
+  const path=file.path;
+  if(action==='reveal')return send('reveal',{path});
+  if(!await enable()||S.data!==data)return;
+  if(!current)await sync();
+  if(S.data!==data)return;
+  const args={path,action,version:current.version};
+  if(action==='stage'||action==='unstage')return write('file',args);
+  const options={
+   discard:[t('Discard file changes','丢弃文件改动'),t('Restore all unstaged edits in this file from the index. This cannot be undone here.','此文件全部未暂存的改动将丢失，已暂存内容保留。此操作无法在应用内撤销。')],
+   restore:[t('Restore file','恢复文件'),t('Restore this file from the index.','将从暂存区恢复该文件。')],
+   remove:[t('Stop tracking','移除文件'),t('Stage removal from Git. The file stays on disk. Committing this removal deletes it from the repository.','将删除操作加入暂存区，保留磁盘上的文件。提交后仓库将不再跟踪此文件。')],
+   ignore:[t('Ignore locally','忽略文件'),t('Add this path to .git/info/exclude for this repository only. The file stays on disk.','将此路径写入当前仓库的 .git/info/exclude，保留本地文件，不修改共享的 .gitignore。')]
+  };
+  const [label,note]=options[action];
+  pendingWrite={data,op:action==='restore'?'restore':'file',args};
+  dialog(label,`<p><code>${h(path)}</code></p><p>${note}</p>`+
+    bar(cancel(),b('confirmWrite',label,['discard','remove'].includes(action)?'git-danger':'primary')));
  }
  async function handle(code){
   const [op,key,value]=code.split(':'),close=()=>$('#modal').close();
   switch(op){
    case 'close':return close();
    case 'refresh':close();return refresh();
-   case 'enable':
+   case 'layers':case 'enable':
     if(!S.data.includeWorking||!S.data.canIncludeWorking)return dialog('Git',`<p>${t('Select your checked-out branch or HEAD on the left and include the working tree.','请将左侧设为当前检出的分支或 HEAD，并勾选包含工作区。')}</p>`);
-    if((await call('enable')).enabled){enabled=true;diffMode=true;await sync()}return;
+    if(await enable()){diffMode=true;scope='';await sync()}return;
    case 'disable':home();toolbar();detail();return;
    case 'blocks':diffMode=!diffMode;scope='';return detail();
    case 'scope':scope=key;return detail();
@@ -218,9 +291,14 @@ const DeskGit = (() => {
    case 'stageAllNow':case 'unstageAllNow':return write('all',{action:op==='stageAllNow'?'stage':'unstage',version:current.version});
    case 'item':return write('file',{path:current[key][+value].path,action:key==='staged'?'unstage':'stage',version:current.version});
    case 'stage':case 'unstage':return write('file',{path:activePath,action:op,version:current.version});
-   case 'hunk':if(value==='discard'||value==='reverse')return confirmHunk(+key,value);
-   // fall through
-   case 'apply':return write('hunk',{id:shown[+key].id,path:activePath,action:value});
+   case 'single':return singleFile(+key,value);
+   case 'inline':return inlineHunk(+key,value);
+   case 'hunk':return applyHunk(shown[+key],value);
+   case 'confirmWrite':{
+    const request=pendingWrite;pendingWrite=null;
+    if(!request||request.data!==S.data||!active())return close();
+    return write(request.op,request.args);
+   }
    case 'restore':return dialog(t('Restore deleted file?','恢复已删除文件？'),'<p>'+h(activePath)+'</p>'+bar(cancel(),b('restoreNow',t('Restore from index','从暂存区恢复'),'primary')));
    case 'restoreNow':return write('restore',{path:activePath,version:current.version});
    case 'undo':return write('undo',undo);
@@ -233,7 +311,7 @@ const DeskGit = (() => {
    default:if(op.startsWith('lab'))return GitLabPlugin.open(op,{lab,current,call,t,b,bar,input,cancel,update:value=>{lab=value;draw()}});
   }
  }
- $('#modal').addEventListener('close',()=>{if($('#gltoken'))$('#gltoken').value=''});
+ $('#modal').addEventListener('close',()=>{pendingWrite=null;if($('#gltoken'))$('#gltoken').value=''});
  document.addEventListener('click',async e=>{
   const button=e.target.closest('[data-git]');
   if(!button||busy||S.busy)return;
@@ -241,5 +319,5 @@ const DeskGit = (() => {
   try{await handle(button.dataset.git)}catch(err){fail(err)}
   finally{busy=false;button.disabled=false;document.body.classList.remove('gitbusy')}
  });
- return {mount,home,receive,controls,show};
+ return {mount,home,receive,controls,show,hunkTools};
 })();

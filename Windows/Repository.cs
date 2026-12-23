@@ -175,6 +175,8 @@ public static class Repository
             if (input != null) await writer.WriteAsync(input).ConfigureAwait(false);
         }
 
+        private static readonly string[] ExcludesQuery = ["config", "--path", "--get", "core.excludesFile"];
+
         private byte[] Git(string[] args, bool optional = false, string? input = null, int limit = 96 * MiB)
         {
             var start = new ProcessStartInfo(executable) {
@@ -184,11 +186,15 @@ public static class Repository
             };
             foreach (string arg in options.Concat(args)) start.ArgumentList.Add(arg);
             start.Environment.Clear();
-            foreach (var key in new[] { "SystemRoot", "WINDIR", "TEMP", "TMP", "USERPROFILE", "HOME" })
+            foreach (var key in new[] { "SystemRoot", "WINDIR", "TEMP", "TMP", "USERPROFILE", "HOME", "XDG_CONFIG_HOME" })
                 if (Environment.GetEnvironmentVariable(key) is string value) start.Environment[key] = value;
             start.Environment["PATH"] = Path.GetDirectoryName(executable) + Path.PathSeparator + Environment.SystemDirectory;
             start.Environment["LC_ALL"] = "C";
-            start.Environment["GIT_CONFIG_GLOBAL"] = OperatingSystem.IsWindows() ? "NUL" : "/dev/null";
+            // Read the user's config only to resolve the excludes file, never for the diff.
+            if (!args.SequenceEqual(ExcludesQuery))
+                start.Environment["GIT_CONFIG_GLOBAL"] = OperatingSystem.IsWindows() ? "NUL" : "/dev/null";
+            else if (Environment.GetEnvironmentVariable("GIT_CONFIG_GLOBAL") is string global)
+                start.Environment["GIT_CONFIG_GLOBAL"] = global;
             start.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
             start.Environment["GIT_NO_LAZY_FETCH"] = "1";
             start.Environment["GIT_ALLOW_PROTOCOL"] = "";
@@ -232,6 +238,12 @@ public static class Repository
         {
             root = LocalPath(Line("rev-parse", "--show-toplevel"));
             CheckedAttributes(root);
+            try
+            {
+                string excludes = Maybe(ExcludesQuery);
+                if (excludes.Length > 0) options.AddRange(["-c", "core.excludesFile=" + excludes]);
+            }
+            catch (IOException) { /* Keep Git's standard ignore files if user config is unreadable. */ }
             var filters = Git(["config", "-z", "--name-only", "--get-regexp", @"^filter\..*\.(process|clean|required)$"],
                               optional: true, limit: 32768);
             foreach (string key in Utf8.GetString(filters).Split('\0', StringSplitOptions.RemoveEmptyEntries).Distinct())
@@ -304,7 +316,9 @@ public static class Repository
                 if (files.Count != 0)
                 {
                     Context(revision, extensions);
-                    Contents(includeWorking);
+                    var ignored = IgnoredPaths();
+                    files.RemoveAll(f => ignored.Contains(f.Path));
+                    if (files.Any(f => f.Changed)) Contents(includeWorking);
                 }
             }
             var result = new Dictionary<string, object> {
@@ -464,6 +478,24 @@ public static class Repository
                     path = next;
                 }
                 if (!deleted) file.Scopes.Reverse();
+            }
+        }
+
+        private HashSet<string> IgnoredPaths()
+        {
+            // ./ protects literal names starting with pathspec magic (:).
+            string paths = string.Concat(files.Select(f => "./" + f.Path + "\0"));
+            try
+            {
+                var output = Git(["check-ignore", "--no-index", "-z", "--stdin"], optional: true, input: paths);
+                return Utf8.GetString(output).Split('\0', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(path => path[2..]).ToHashSet(StringComparer.Ordinal);
+            }
+            catch (IOException)
+            {
+                // Another revision can contain paths below a current symlink or submodule.
+                return Line("ls-files", "--cached", "--ignored", "--exclude-standard", "-z")
+                    .Split('\0', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
             }
         }
 

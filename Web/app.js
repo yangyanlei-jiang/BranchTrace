@@ -7,6 +7,7 @@ const S = {
   active: null, selected: null, tab:'diff', wrap: true, demo: false, busy: false
 };
 function welcome() {
+  closeFileMenu();
   DeskGit.home();
   $('#desk').hidden = true;
   $('#home').hidden = false;
@@ -44,13 +45,14 @@ function recentList() {
   $('#recent').innerHTML = S.recent.length ? `<div class="recent-head">${tr('最近打开')} <button data-act="clear">${tr('清空记录')}</button></div>${S.recent.map((p,i) => `<button class="recent-row" title="${h(p)}" data-act="recent" data-index="${i}">${icon('folder')}<strong class="clip">${h(leaf(p))}</strong><span class="clip">${h(dir(p))}</span>${icon('next',14)}</button>`).join('')}` : `<div class="compat">${icon('plug',15)} <span>${S.plugins.map(p=>h(p.name)).join(' · ')}</span></div>`;
 }
 function busy(message='') {
-  if (message) closeProjects();
+  if (message) { closeProjects(); closeFileMenu(); }
   S.busy = !!message;
   send('busy',{value:S.busy});
   $('#busy').hidden = !message;
   $('#progress').textContent = message;
 }
 function failure(message) {
+  if ($('#desk').hidden && $('#home').hidden) welcome();
   busy();
   dialog(tr('暂时无法完成分析'), `<p>${h(diagnostic(message))}</p><div class="actions"><button class="primary" data-act="choose">${tr('重新选择仓库')}</button><button data-act="close">${tr('关闭')}</button></div>`);
 }
@@ -71,7 +73,11 @@ function startEngine(source) {
       S.plugins = data.plugins;
       if (!$('#home').hidden) recentList();
       send('extensions',{names:data.extensions});
-      if (!analyzing) busy();
+      if (!analyzing) {
+        // Let the host open its pending project without flashing the start page.
+        if ($('#desk').hidden && $('#home').hidden) send('busy',{value:false});
+        else busy();
+      }
     } else {
       clearTimeout(timer);
       const input = analyzing;
@@ -282,6 +288,7 @@ function chooseRef(side) {
   filter();
 }
 function sidebar() {
+  closeFileMenu();
   const byEntry=S.mode==='entries';
   $('#modes').innerHTML = `<button data-act="entries" class="${byEntry?'on':''}">${tr('入口')} <em>${S.entries.length}</em></button>
     <button data-act="files" class="${!byEntry?'on':''}">${tr('文件')} <em>${S.changed.length}</em></button>`;
@@ -391,10 +398,14 @@ function action(act,el) {
     case 'prev': detail(page-500);break;
     case 'more': detail(page+500);break;
     case 'reveal': send('reveal',{path:S.index.get(S.selected).path});break;
+    case 'copyFilePath': {
+      const path=S.data.root.replace(/\/$/,'')+'/'+S.changed[i].path;
+      send('copy',{value:platform==='windows'?path.replaceAll('/','\\'):path});
+      break;
+    }
     case 'copy': {
       const n=S.index.get(S.selected);
       send('copy',{value:n.path+(S.tab==='file'?'':':'+n.line)});
-      toast(tr('已复制路径'));
       break;
     }
   }
@@ -423,9 +434,10 @@ $('#search').oninput=sidebar;
 let transfer;
 window.hostEvent=(event,payload)=>{
   switch(event) {
+    case 'copyResult': toast(tr(payload?'路径复制成功':'复制失败，请重试'));break;
     case 'workbench': DeskGit.receive(payload);break;
-    case 'init': language = payload.language==='zh'?'zh':'en'; platform = payload.platform==='windows'?'windows':'macos'; S.version=payload.version; S.recent=payload.recent; localize(); startEngine(payload.engine); break;
-    case 'recent': closeProjects(); S.recent=payload; recentList(); break;
+    case 'init': language = payload.language==='zh'?'zh':'en'; platform = payload.platform==='windows'?'windows':'macos'; S.version=payload.version; S.recent=payload.recent; localize(payload.opening); startEngine(payload.engine); break;
+    case 'recent': closeProjects(); S.recent=payload; if (!$('#home').hidden) recentList(); break;
     case 'loading': hideInspector(); transfer=null; $('#modal').close(); busy(tr('正在读取 Git 差异…'));break;
     case 'snapshotStart': transfer=payload; transfer.files=[]; break;
     case 'snapshotChunk': transfer.files.push(...payload); break;
@@ -436,18 +448,18 @@ window.hostEvent=(event,payload)=>{
     default: action(event);
   }
 };
-localize();
+localize(true);
 busy(tr('正在加载语言插件…'));
 send('ready');
 
-function localize() {
+function localize(opening=false) {
   document.documentElement.lang = language==='zh'?'zh-CN':'en';
   $('.search kbd').textContent=shortcut('⌘F');
   $('#fileFilter').title=tr('筛选文件');
   $('#fileFilter').setAttribute('aria-label',tr('筛选文件'));
   $('#split').title=tr('拖动调整宽度');
   zoomControls();
-  if ($('#desk').hidden) { welcome(); return; }
+  if ($('#desk').hidden) { if (!opening) welcome(); return; }
   const offset=$('.codearea')?.scrollTop || 0;
   toolbar();
   sidebar();

@@ -31,6 +31,8 @@ BranchTrace keeps unchanged calls in the graph so you can follow the path from t
 
 Drop a trusted project folder or file onto BranchTrace, or press `⌘O`. BranchTrace finds the Git root and focuses a dropped file if it changed. Click the project name to switch to a recent repository or choose **Add project**. Press Escape to keep the current graph. On Windows, use Ctrl in place of ⌘ and `Ctrl+Shift+O` to open a single file.
 
+On launch, BranchTrace reopens the most recent available repository. An explicitly opened file or folder takes priority. If no recent repository is available, the start screen lets you choose one.
+
 ### Choose what to compare
 
 | Review goal | Left (source) | Right (base) | Working tree |
@@ -44,10 +46,12 @@ Click either branch name to search local and remote-tracking branches. **⇄** s
 
 **Working tree** adds staged, unstaged and untracked edits. It is available only when the left side is the checked-out branch or `HEAD`. Returning to that branch restores your checkbox preference.
 
+The file list and graph respect the current working tree’s `.gitignore` files, `.git/info/exclude` and global Git ignore rules, even for tracked paths. The Git workspace still lists all changes that would be staged or committed for review.
+
 ### Read the graph
 
 1. **Choose an endpoint.** The **Traces** list ranks endpoints by lines added and removed along each call graph. A crown marks the endpoint with the most changed lines. Press `⌘F` to find a route, function or file.
-2. **Follow a call.** Green borders mark changes and gray borders mark unchanged steps. Dashed lines can indicate file references. Click a node to see its diff or source. Drag the canvas to pan and use the zoom controls to change the scale.
+2. **Follow a call.** Green borders mark changes and gray borders mark unchanged steps. Dashed lines can indicate file references. Click a node to see its diff or source. **Node diff** shows the diff hunks associated with that node. **File diff** shows all hunks in the file. Drag the canvas to pan and use the zoom controls to change the scale.
 3. **Check the remaining files.** Look under **Unlinked changes** for edits without an identified entry point. Open **Files** for the full list of changed files. Press `⌘R` to refresh or `⌘0` to return to the start screen.
 
 <details>
@@ -125,7 +129,8 @@ Double-click a source or diff line to open the corresponding file in the current
 Choose the checked-out branch or HEAD on the left, turn on **Include working tree**, then click **Git workspace** in the status bar. Enable it only for a trusted repository. Git operations use the installed Git client and may run the repository’s configured filters, credential helpers and hooks. The demo remains read-only.
 
 - Use **Files** to filter the colored cards by change type and location. A file can have committed, staged and unstaged changes together. The list shows the net comparison. Open **Staging** to review the entire index, including changes that cancel each other in the comparison.
-- In **Git hunks**, stage or unstage individual text hunks. **Discard** restores only the selected unstaged hunk. **Restore last block** is available until the next write or session change, provided the file has not changed again. **Reverse** creates a working-tree edit for a committed hunk on a clean file. Use whole-file actions for new, deleted, binary, mode-only or oversized changes.
+- Right-click a file or click **•••** and choose **Copy file path** to copy its full local path without a line number. This also works for committed files. The same menu lets you reveal a file, stage or unstage it, and discard unstaged edits when available. **Stop tracking** stages a deletion and keeps the local copy. **Ignore locally** adds an exact rule for an untracked file to `.git/info/exclude`. The first write requires enabling Git operations.
+- The diff gutter shows old and new line numbers. Choose **Stage hunk** or **Discard hunk** in a hunk header to act on that unstaged change. For overlapping staged and unstaged edits, open **Git hunks** to review each layer separately. **Restore last block** is available until the next write or session change, provided the file has not changed again. **Reverse** creates a working-tree edit for a committed hunk on a clean file. Use whole-file actions for new, deleted, binary, mode-only or oversized changes.
 - **Commit** includes the entire index. **Push** sends the reviewed local commit to a single remote branch without force. Check the destination and optionally set the upstream. Use existing Git credentials. Fetch and synchronize external changes in Git before retrying a rejected push.
 - **GitLab MR** connects to an HTTPS GitLab origin using a session-only personal access token with API permission. Verify the host and namespace/project before entering the token. Find or create an MR in the same project, assign a reviewer, comment, review CI and approvals, retry failed pipelines and confirm a merge at the reviewed SHA. The server enforces project permissions. Disconnect when finished.
 - Choose **Layout** to rearrange the three panes and move the Git controls. Drag a divider to resize.
@@ -162,7 +167,7 @@ To build from source on Windows with Go 1.23+, the .NET 10 SDK and PowerShell 7,
 
 Packaging for macOS requires Python 3.11+ and pip. Run `./package.sh` to fetch [pinned packaging tools](Tools/installer-requirements.txt) into a temporary folder and create the drag-to-Applications installer. It verifies the app inside both archives and writes the DMG, ZIP and `SHA256SUMS` to `build/`.
 
-Pushing a tag such as `v0.2.1` matching both [Info.plist](Resources/Info.plist) and the [Windows project](Windows/BranchTrace.csproj) starts the [release workflow](.github/workflows/release.yml). Use **Run workflow** on the Actions page to check packaging without publishing. After publishing, update the version and ZIP checksum in the [Homebrew cask](Casks/branchtrace.rb) using the new release’s `SHA256SUMS`.
+Pushing a tag such as `v0.2.2` matching both [Info.plist](Resources/Info.plist) and the [Windows project](Windows/BranchTrace.csproj) starts the [release workflow](.github/workflows/release.yml). Use **Run workflow** on the Actions page to check packaging without publishing. After publishing, update the version and ZIP checksum in the [Homebrew cask](Casks/branchtrace.rb) using the new release’s `SHA256SUMS`.
 
 ## License
 

@@ -14,8 +14,10 @@ function highlight(code) {
   }
   return out+h(code.slice(pos));
 }
-function row(num,sign,content,cls='',target=num) {
-  return `<div data-line="${num}" data-target="${target}" class="code-row ${cls}"><span class="num">${num}</span><span class="sign">${sign}</span><code>${highlight(content)}</code></div>`;
+function row(num,sign,content,cls='',target=num,old) {
+  const gutter=old===undefined ? `<span class="num">${num}</span>` :
+    `<span class="num old-line">${old}</span><span class="num new-line">${cls==='del'?'':num}</span>`;
+  return `<div data-line="${num}" data-target="${target}" class="code-row ${cls}">${gutter}<span class="sign">${sign}</span><code>${highlight(content)}</code></div>`;
 }
 let pendingCodeLink;
 // Give a second click on a linked method time to select the source location.
@@ -36,7 +38,7 @@ document.addEventListener('dblclick',e=>{
   const line=Math.max(1,Math.min(Number(row.dataset.target),count));
   if (Number.isSafeInteger(line)) send('openEditor',{path:node.path,line});
 });
-function patchRows(file,n,all) {
+function patchRows(file,n,all,block=null) {
   const sections=file.patch.replaceAll('\r\n','\n').replace(/\n$/, '').split(/^@@ /m);
   const head=sections.shift();
   const keys=new Set(n.hunks);
@@ -44,24 +46,33 @@ function patchRows(file,n,all) {
   sections.forEach((section,index)=>{
     if (!all && keys.size && !keys.has(index)) return;
     const [heading,...lines]=section.split('\n');
-    const nums=/^-(\d+)(?:,\d+)? \+(\d+)(?:,(\d+))?/.exec(heading);
+    const nums=/^-(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))?/.exec(heading);
     if (!nums) return;
-    let before=+nums[1],after=+nums[2];
-    if (nums[3]==='0') after++;
+    let before=+nums[1],after=+nums[3];
+    const count=Number(nums[4]??1);
+    if (!count) after++;
     // An added file may be one giant hunk spanning every method. Limit
     // the node view to this declaration while keeping the full file tab.
     const scope=!all && n.kind!=='file' && n.endLine && ['A','?','D'].includes(file.status);
-    const header=scope ? 'L'+n.line+'–'+n.endLine : '@@ '+heading;
-    items.push(()=>`<div class="hunk">${h(header)}</div>`);
+    const start=scope?n.line:count?after:before;
+    const end=scope?n.endLine:start+(count||Number(nums[2]??1))-1;
+    const range=end>start?start+'–'+end:start;
+    const number=(block?.index??index)+1;
+    items.push(()=>{
+      const label=lang('Hunk '+number+' · '+(end>start?'Lines ':'Line ')+range,'块 '+number+' · 行 '+range);
+      const tools=lines.length<=500 ? DeskGit.hunkTools(file,index,block) : '';
+      return `<div class="hunk" data-section="${index}" title="${h('@@ '+heading)}"><span>${label}</span>${tools}</div>`;
+    });
     for (const line of lines) {
       if (!line) continue;
       const mark=line[0];
       const target=mark==='\\'?'':after;
       const num=mark==='-'?before:mark==='\\'?'':after;
+      const old=mark==='+'||mark==='\\'?'':before;
       if (mark!=='+' && mark!=='\\') before++;
       if (mark!=='-' && mark!=='\\') after++;
       if (scope && (num<n.line || num>n.endLine)) continue;
-      items.push(()=>row(num,mark==='-'?'−':h(mark),line.slice(1),mark==='+'?'add':mark==='-'?'del':'',target));
+      items.push(()=>row(num,mark==='-'?'−':h(mark),line.slice(1),mark==='+'?'add':mark==='-'?'del':'',target,old));
     }
   });
   if (!items.length) {
@@ -108,8 +119,8 @@ function detail(offset=0) {
     ${DeskGit.controls(f)}
     ${watchPicker(n,f)}
     <div class="tabs">
-      ${showDiff?`<button data-act="diff" class="${S.tab==='diff'?'on':''}">${tr('节点改动')}</button>`:''}
-      ${fileTab?`<button data-act="fileTab" class="${all||(!showDiff&&!source)?'on':''}">${tr('文件差异')}</button>`:''}
+      ${showDiff?`<button data-act="diff" title="${lang('Changes related to the selected node','只看与当前节点相关的差异块')}" class="${S.tab==='diff'?'on':''}">${tr('节点改动')}</button>`:''}
+      ${fileTab?`<button data-act="fileTab" title="${lang('All changes in this file','查看这个文件的所有差异块')}" class="${all||(!showDiff&&!source)?'on':''}">${tr('文件差异')}</button>`:''}
       <button data-act="source" class="${source?'on':''}">${f.status==='D'?tr('删除前源码'):tr('源码')}</button>
       <span class="spacer"></span><button class="editor-settings" data-act="editorSettings" title="${tr('配置 IDE · 双击代码跳转至对应行')}" aria-label="${tr('配置 IDE · 双击代码跳转至对应行')}">IDE ${icon('down',12)}</button>${actionButton('wrap','wrap',tr('自动换行'),S.wrap?'on':'')}
     </div>

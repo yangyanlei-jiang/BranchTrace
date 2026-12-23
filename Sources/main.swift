@@ -370,7 +370,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
                     .map { resource.appendingPathComponent($0) } + plugins
                 let code = try scripts.map { try String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n;\n")
                 let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-                emit("init", ["recent": recent, "engine": code, "language": language, "version": version])
+                // An explicit Finder/CLI open takes priority. A linked worktree has a .git file.
+                if pending == nil, root == nil, let path = recent.first(where: {
+                    $0.hasPrefix("/") && FileManager.default.fileExists(atPath: ($0 as NSString).appendingPathComponent(".git"))
+                }) {
+                    pending = URL(fileURLWithPath: path, isDirectory: true)
+                }
+                emit("init", ["recent": recent, "engine": code, "language": language, "version": version,
+                              "opening": pending != nil])
             } catch {
                 emit("error", text("Could not load language plugins. Check the app bundle.",
                                    "无法载入分析插件。请检查应用包是否完整。"))
@@ -429,10 +436,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
                 emit("error", text("The file is unavailable in this working tree.", "当前工作区没有可定位的文件。"))
             }
         case "copy":
-            if let value = body["value"] as? String, value.utf8.count < 8192 {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(value, forType: .string)
+            guard let value = body["value"] as? String, !value.isEmpty, value.utf8.count < 8192 else {
+                emit("copyResult", false)
+                return
             }
+            let clipboard = NSPasteboard.general
+            clipboard.clearContents()
+            emit("copyResult", clipboard.setString(value, forType: .string))
         default: break
         }
     }

@@ -37,6 +37,8 @@ struct Repository {
         "-c", "diff.submodule=short", "-c", "diff.relative=false"
     ]
 
+    private static let excludesQuery = ["config", "--path", "--get", "core.excludesFile"]
+
     /// No shell, fetch, pager or inherited GIT_DIR/GIT_WORK_TREE. Drain stdout as the
     /// process runs and feed batch requests concurrently so neither pipe can stall.
     private func git(_ args: [String], input: Data? = nil, allowMissing: Bool = false,
@@ -50,6 +52,11 @@ struct Repository {
             "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": "", "GIT_TERMINAL_PROMPT": "0"
         ]
+        // Only this read-only lookup sees the user's config. Do not inherit global
+        // filters, diff drivers or hooks when inspecting repository contents.
+        let env = ProcessInfo.processInfo.environment
+        process.environment?["XDG_CONFIG_HOME"] = env["XDG_CONFIG_HOME"]
+        if args == Self.excludesQuery { process.environment?["GIT_CONFIG_GLOBAL"] = env["GIT_CONFIG_GLOBAL"] }
         let output = Pipe()
         let pipe = Pipe()
         process.standardInput = input == nil ? FileHandle.nullDevice : pipe
@@ -119,6 +126,9 @@ struct Repository {
             throw Failure.problem("无法打开 Git 工作区。请选择本地仓库目录，并确认已安装 Git 且允许访问该目录。")
         }
         root = URL(fileURLWithPath: path, isDirectory: true).resolvingSymlinksInPath()
+        if let excludes = try? line(Self.excludesQuery, allowMissing: true), !excludes.isEmpty {
+            config += ["-c", "core.excludesFile=" + excludes]
+        }
         // A worktree diff can otherwise run clean/process filters from .git/config.
         let filters = try git(["config", "-z", "--name-only", "--get-regexp",
                                #"^filter\..*\.(process|clean|required)$"#], allowMissing: true, limit: 32768)
@@ -192,7 +202,12 @@ struct Repository {
             }
             if !files.isEmpty {
                 try addContext(to: &files, revision: revision)
-                try readContents(&files, working: working)
+                // Ignore matching tracked paths too, including unchanged source added for context.
+                let ignored = try ignoredPaths(files)
+                files.removeAll { ignored.contains($0.path) }
+                if files.contains(where: { $0.status != " " }) {
+                    try readContents(&files, working: working)
+                }
             }
         }
         return [
@@ -397,6 +412,21 @@ struct Repository {
         }
         if omitted > 0 { warnings.append("\(omitted) 个补丁超过 4 MiB、总计 32 MiB 或编码异常，已省略。") }
         return files
+    }
+
+    private func ignoredPaths(_ files: [File]) throws -> Set<String> {
+        // Prefix with ./ to protect literal names starting with pathspec magic (:).
+        let paths = files.map { "./" + $0.path + "\0" }.joined()
+        let output: Data
+        do {
+            output = try git(["check-ignore", "--no-index", "-z", "--stdin"],
+                             input: Data(paths.utf8), allowMissing: true)
+            return Set(output.split(separator: 0).compactMap { String(data: $0.dropFirst(2), encoding: .utf8) })
+        } catch {
+            // A different revision may contain paths below a current symlink or submodule.
+            let tracked = try git(["ls-files", "--cached", "--ignored", "--exclude-standard", "-z"])
+            return Set(tracked.split(separator: 0).compactMap { String(data: $0, encoding: .utf8) })
+        }
     }
 
     private static func eligible(_ path: String) -> Bool {

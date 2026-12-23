@@ -43,6 +43,7 @@ const english = {
   '未能读取部分文件的改动位置，仍可查看整体差异。':'Some file change locations could not be read. The combined diff is still available.',
   '显示前 1,000 个入口，请搜索以缩小范围。':'Showing the first 1,000 items. Search to narrow the list.',
   '没有匹配结果':'No matches','暂无改动':'No changes','使用 BranchTrace':'Using BranchTrace','分析提示':'Analysis notes',
+  '复制文件路径':'Copy file path','路径复制成功':'Path copied','复制失败，请重试':'Could not copy the path. Try again.',
   '已复制路径':'Path copied','正在读取 Git 差异…':'Reading Git diff…','正在加载语言插件…':'Loading plugins…',
   '仅加载随应用分发的插件。未匹配插件的改动仍可查看文件差异。':'Only bundled plugins run. Files without a plugin still have a diff view.',
   '开发者可在源码的 Web/plugins 目录注册新语言，重新构建后生效。详见 PLUGINS.md。':'To add a language, register it in Web/plugins and rebuild the app. See PLUGINS.md.',

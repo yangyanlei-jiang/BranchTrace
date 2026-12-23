@@ -95,6 +95,12 @@ func run(op string, p M) (M, error) {
 	if str(p, "version") != s.version {
 		return nil, stale
 	}
+	if op == "file" {
+		switch str(p, "action") {
+		case "discard", "remove", "ignore":
+			return changeFile(s, str(p, "path"), str(p, "action"))
+		}
+	}
 	if op == "restore" {
 		path := str(p, "path")
 		for _, f := range s.working {

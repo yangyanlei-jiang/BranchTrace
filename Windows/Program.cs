@@ -201,7 +201,11 @@ internal sealed partial class MainWindow : Form
                     break;
                 case "ready" when !ready:
                     ready = true;
-                    Emit("init", new { engine, language, recent, platform = "windows", version = Version });
+                    pending ??= recent.FirstOrDefault(path => {
+                        string marker = Path.Combine(path, ".git");
+                        return Directory.Exists(marker) || File.Exists(marker);
+                    });
+                    Emit("init", new { engine, language, recent, opening = pending != null, platform = "windows", version = Version });
                     break;
                 case "extensions" when message.TryGetProperty("names", out var names) && names.ValueKind == JsonValueKind.Array:
                     extensions.Clear();
@@ -248,8 +252,18 @@ internal sealed partial class MainWindow : Form
                                        pos.TryGetInt32(out int line) && line > 0:
                     BeginInvoke(() => OpenEditor(directory, source, line));
                     break;
-                case "copy" when Field(message, "value") is { Length: > 0 and < 8192 } text:
-                    Clipboard.SetText(text);
+                case "copy":
+                    if (Field(message, "value") is not { Length: > 0 and < 8192 } text)
+                    {
+                        Emit("copyResult", false);
+                        break;
+                    }
+                    try
+                    {
+                        Clipboard.SetText(text);
+                        Emit("copyResult", true);
+                    }
+                    catch (System.Runtime.InteropServices.ExternalException) { Emit("copyResult", false); }
                     break;
                 case "reveal" when Field(message, "path") is string path && root != null && paths.Contains(path):
                     Reveal(root, path);

@@ -23,11 +23,12 @@ function fileCard(f, index, selected) {
     return `<span class="place" data-location="${k}" title="${tr(label)}">${icon(glyph,13)}<span>${tr(label)}</span></span>`;
   }).join('');
   const counts=status==='U' || !(f.additions||f.deletions) ? '<span class="stats">—</span>' : stats(f,true);
-  return `<button class="item file-card ${selected?'current':''}" data-act="file" data-index="${index}" data-status="${h(status)}"
+  return `<div class="file-entry"><button class="item file-card ${selected?'current':''}" data-act="file" data-index="${index}" data-status="${h(status)}"
       title="${h(title)}" aria-label="${h(title)}" aria-pressed="${selected}">
     <strong><em class="status">${h(status)}</em><span class="clip">${h(leaf(f.path))}</span>${counts}</strong>
     <small class="item-meta">${old?icon('origin',13):''}<span class="clip">${h(location)}</span>
-      <span class="places">${labels}</span></small></button>`;
+      <span class="places">${labels}</span></small></button>
+    ${!S.demo?`<button class="file-more" data-index="${index}" aria-haspopup="menu" aria-expanded="false" title="${lang('File actions','文件操作')}" aria-label="${lang('File actions','文件操作')} · ${h(f.path)}">•••</button>`:''}</div>`;
 }
 function fileList(q) {
   const {fileType:type,fileScope:scope,fileBySize:bySize}=S;
@@ -68,3 +69,65 @@ function updateFileList(act,id) {
   if (act==='fileSort') $('[data-act="fileSort"]').focus();
   else $('#fileFilter').focus();
 }
+
+let fileTrigger;
+function closeFileMenu(focus=false) {
+  if (!fileTrigger) return;
+  $('#fileMenu')?.remove();
+  fileTrigger.setAttribute('aria-expanded','false');
+  if (focus) fileTrigger.focus();
+  fileTrigger=null;
+}
+function openFileMenu(trigger) {
+  const again=trigger===fileTrigger;
+  closeFileMenu();
+  if (again || S.busy) return;
+  const index=Number(trigger.dataset.index), f=S.changed[index], scopes=fileScopes(f);
+  const working=scopes.includes('working'), staged=scopes.includes('staged');
+  const untracked=f.status==='?', deleted=f.status==='D';
+  const menu=document.createElement('div');
+  menu.id='fileMenu';
+  menu.setAttribute('role','menu');
+  menu.setAttribute('aria-label',f.path);
+  const entry=(action,label,available)=>`<button role="menuitem" data-git="single:${index}:${action}" ${available?'':'disabled'}>${label}</button>`;
+  const editable=S.data.includeWorking && S.data.canIncludeWorking && (working||staged);
+  const gitActions=editable ? entry('stage',lang('Stage file','暂存文件'),working)+
+    (staged?entry('unstage',lang('Unstage file','取消暂存文件'),true):'')+
+    entry(deleted?'restore':'discard',deleted?lang('Restore file','恢复文件'):lang('Discard changes','丢弃文件改动'),working&&!untracked&&['M','D','A','R'].includes(f.status))+
+    entry('remove',lang('Stop tracking','移除文件'),working&&!staged&&f.status==='M')+
+    entry('ignore',lang('Ignore locally','忽略文件'),untracked&&!staged)+
+    '<hr>' : '';
+  menu.innerHTML=gitActions+
+    `<button role="menuitem" data-act="copyFilePath" data-index="${index}">${tr('复制文件路径')}</button>`+
+    entry('reveal',tr('在访达中显示'),!deleted);
+  document.body.append(menu);
+  const rect=trigger.getBoundingClientRect();
+  menu.style.left=Math.max(6,Math.min(innerWidth-menu.offsetWidth-6,rect.right-menu.offsetWidth))+'px';
+  menu.style.top=(rect.bottom+menu.offsetHeight+6>innerHeight?rect.top-menu.offsetHeight-4:rect.bottom+4)+'px';
+  fileTrigger=trigger;
+  trigger.setAttribute('aria-expanded','true');
+  menu.querySelector('button:enabled')?.focus({preventScroll:true});
+}
+document.addEventListener('click',e=>{
+  const trigger=e.target.closest('.file-more');
+  if (trigger) openFileMenu(trigger);
+  else closeFileMenu();
+});
+document.addEventListener('contextmenu',e=>{
+  const trigger=e.target.closest('.file-entry')?.querySelector('.file-more');
+  if (trigger) { e.preventDefault();openFileMenu(trigger); }
+});
+document.addEventListener('keydown',e=>{
+  if (!fileTrigger) return;
+  if (e.key==='Escape'||e.key==='Tab') {
+    e.preventDefault(); e.stopImmediatePropagation(); closeFileMenu(true); return;
+  }
+  if (e.key==='ArrowUp'||e.key==='ArrowDown') {
+    e.preventDefault();
+    const choices=[...$('#fileMenu').querySelectorAll('button:enabled')];
+    const step=e.key==='ArrowUp'?-1:1;
+    choices[(choices.indexOf(document.activeElement)+step+choices.length)%choices.length].focus();
+  }
+},true);
+$('#items').addEventListener('scroll',()=>closeFileMenu());
+window.addEventListener('resize',()=>closeFileMenu());
