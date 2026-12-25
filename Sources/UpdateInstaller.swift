@@ -2,21 +2,22 @@ import AppKit
 import Darwin
 
 struct UpdateInstaller {
-    private enum Failure: Error { case unsafeLocation, invalidArchive, cannotSwap, launchFailed }
+    enum Failure: Error { case unsafeLocation, invalidArchive, cannotSwap, launchFailed }
     private static let identifier = "io.github.yangyanlei-jiang.BranchTrace"
     private static let bundleName = "BranchTrace.app"
     private static let executable = "Contents/MacOS/BranchTrace"
     private static let fm = FileManager.default
 
     @MainActor
-    static func install(_ release: UpdateClient.Release) async throws {
+    static func install(_ release: UpdateClient.Release, progress: @escaping @Sendable (Int) -> Void,
+                        installing: () -> Void) async throws {
         let current = Bundle.main.bundleURL
         guard Bundle.main.bundleIdentifier == identifier,
               Bundle.main.executableURL?.path == current.appendingPathComponent(executable).path,
               let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
               UpdateClient.isNewer(release.version, than: version) else { throw Failure.unsafeLocation }
 
-        try await replace(current, version: version, release: release, download: UpdateClient.download) {
+        try await replace(current, version: version, release: release, progress: progress, installing: installing) {
             let options = NSWorkspace.OpenConfiguration()
             options.createsNewApplicationInstance = true
             let launched = try await NSWorkspace.shared.openApplication(at: current, configuration: options)
@@ -28,7 +29,7 @@ struct UpdateInstaller {
 
     @MainActor
     private static func replace(_ current: URL, version: String, release: UpdateClient.Release,
-                                download: (UpdateClient.Release, URL) async throws -> URL,
+                                progress: @escaping @Sendable (Int) -> Void, installing: () -> Void,
                                 launch: () async throws -> Void) async throws {
         let parent = current.deletingLastPathComponent()
         guard current.isFileURL, current.lastPathComponent == bundleName,
@@ -44,7 +45,7 @@ struct UpdateInstaller {
         try fm.createDirectory(at: stage, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         var keepBackup = false
         defer { if !keepBackup { try? fm.removeItem(at: stage) } }
-        let zip = try await download(release, stage)
+        let zip = try await UpdateClient.download(release, into: stage, progress: progress)
         let candidate = stage.appendingPathComponent(bundleName)
         try await Task.detached(priority: .userInitiated) {
             try extract(zip, into: stage)
@@ -57,6 +58,7 @@ struct UpdateInstaller {
         }
 
         // Exchange atomically. If even rollback fails, never delete the original app.
+        installing()
         try swap(current, candidate)
         do { try await launch() }
         catch {
@@ -123,6 +125,8 @@ struct UpdateInstaller {
               info["CFBundleShortVersionString"] as? String == version,
               info["CFBundleExecutable"] as? String == "BranchTrace",
               fm.isExecutableFile(atPath: binary.path),
+              fm.isExecutableFile(atPath: app.appendingPathComponent("Contents/MacOS/BranchTraceGit").path),
+              fm.isReadableFile(atPath: app.appendingPathComponent("Contents/Resources/Web/index.html").path),
               try binary.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
         else { throw Failure.invalidArchive }
         try run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path])

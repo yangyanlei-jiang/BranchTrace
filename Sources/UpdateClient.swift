@@ -8,6 +8,8 @@ struct UpdateClient {
         let url: URL
         let digest: String
         let size: Int
+        let notes: String
+        let published: String
     }
 
     private static let repository = "yangyanlei-jiang/BranchTrace"
@@ -22,6 +24,8 @@ struct UpdateClient {
             let size: Int
             let digest: String?
         }
+        let body: String?
+        let publishedAt: String?
         let tagName: String
         let draft: Bool
         let prerelease: Bool
@@ -57,7 +61,8 @@ struct UpdateClient {
               let url = URL(string: asset.browserDownloadUrl),
               let digest = asset.digest, digest.hasPrefix("sha256:"), digest.utf8.count == 71,
               digest.dropFirst(7).allSatisfy({ $0.isHexDigit }) else { throw URLError(.cannotParseResponse) }
-        return Release(version: version, url: url, digest: String(digest.dropFirst(7)).lowercased(), size: asset.size)
+        return Release(version: version, url: url, digest: String(digest.dropFirst(7)).lowercased(), size: asset.size,
+                       notes: String((metadata.body ?? "").prefix(16000)), published: String((metadata.publishedAt ?? "").prefix(10)))
     }
 
     // Only the canonical asset request can redirect, once, to GitHub's release CDN.
@@ -101,18 +106,36 @@ struct UpdateClient {
         else { throw URLError(.cannotDecodeContentData) }
     }
 
-    static func download(_ release: Release, into directory: URL) async throws -> URL {
+    static func download(_ release: Release, into directory: URL,
+                         progress: @escaping @Sendable (Int) -> Void) async throws -> URL {
         guard directory.isFileURL, components(release.version) != nil, release.size > 0,
               release.url.absoluteString == assetURL(release.version) else { throw URLError(.badURL) }
-        let client = session(timeout: 180)
+        let client = session(timeout: 600)
         defer { client.invalidateAndCancel() }
-        let (temporary, response) = try await client.download(from: release.url)
-        defer { try? FileManager.default.removeItem(at: temporary) }
+        let (bytes, response) = try await client.bytes(from: release.url)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-        try verify(temporary, against: release)
-        try Task.checkCancellation()
         let destination = directory.appendingPathComponent(archive)
-        try FileManager.default.moveItem(at: temporary, to: destination)
+        try Data().write(to: destination, options: .withoutOverwriting)
+        let file = try FileHandle(forWritingTo: destination)
+        defer { try? file.close() }
+        var chunk = Data(), received = 0, last = -1
+        for try await byte in bytes {
+            guard received < release.size else { throw URLError(.cannotDecodeContentData) }
+            chunk.append(byte)
+            received += 1
+            if chunk.count == 65536 {
+                try Task.checkCancellation()
+                try file.write(contentsOf: chunk)
+                chunk.removeAll(keepingCapacity: true)
+                let percent = Int(Double(received) / Double(release.size) * 100)
+                if percent > last { progress(received); last = percent }
+            }
+        }
+        try file.write(contentsOf: chunk)
+        try file.close()
+        try Task.checkCancellation()
+        progress(release.size)
+        try verify(destination, against: release)
         return destination
     }
 }

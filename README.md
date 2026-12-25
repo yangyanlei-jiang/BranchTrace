@@ -114,6 +114,8 @@ To update, run `brew update` and then `brew upgrade --cask yangyanlei-jiang/bran
 ## Updates
 
 Starting with 0.1.3, BranchTrace checks the public GitHub Releases API at startup by default. Select **Check for updates** on the start screen or in Help to check again. If you choose to update, BranchTrace downloads the ZIP, checks its size and SHA-256 against GitHub’s values, installs it and restarts. Restarting clears session watches. The app must be in a writable folder. For Homebrew, use the upgrade command above to keep its recorded version in sync. If you use a version earlier than 0.1.3, install the latest release manually.
+The update window shows both versions, release notes and download size. Select **Download and restart** to begin. You can cancel during download or verification. If an update fails, try again or open the GitHub release. The new window is available once v0.2.4 is installed.
+
 
 ## Jump to the IDE
 
@@ -133,7 +135,7 @@ Choose the checked-out branch or HEAD on the left, turn on **Include working tre
 - Use **Files** to filter the colored cards by change type and location. A file can have committed, staged and unstaged changes together. The list shows the net comparison. Open **Staging** to review the entire index, including changes that cancel each other in the comparison.
 - Right-click a file or click **•••** and choose **Copy file path** to copy its full local path without a line number. This also works for committed files. The same menu lets you reveal a file, stage or unstage it, and discard unstaged edits when available. **Stop tracking** stages a deletion and keeps the local copy. **Ignore locally** adds an exact rule for an untracked file to `.git/info/exclude`. The first write requires enabling Git operations.
 - The diff gutter shows old and new line numbers. Choose **Stage hunk** or **Discard hunk** in a hunk header to act on that unstaged change. For overlapping staged and unstaged edits, open **Git hunks** to review each layer separately. **Restore last block** is available until the next write or session change, provided the file has not changed again. **Reverse** creates a working-tree edit for a committed hunk on a clean file. Use whole-file actions for new, deleted, binary, mode-only or oversized changes.
-- **Commit** includes the entire index. **Push** sends the reviewed local commit to a single remote branch without force. Check the destination and optionally set the upstream. Use existing Git credentials. Fetch and synchronize external changes in Git before retrying a rejected push.
+- **Commit** includes the entire index. **Push** sends the reviewed local commit to a single remote branch without force. BranchTrace shows the existing upstream. Only select a new upstream if you want to change tracking. Prefer HTTPS or SSH. An HTTP remote requires explicit confirmation for each push because the connection can expose code and credentials. Use existing Git credentials. Fetch and synchronize external changes in Git before retrying a rejected push.
 - **GitLab MR** connects to an HTTPS GitLab origin using a session-only personal access token with API permission. Verify the host and namespace/project before entering the token. Find or create an MR in the same project, assign a reviewer, comment, review CI and approvals, retry failed pipelines and confirm a merge at the reviewed SHA. The server enforces project permissions. Disconnect when finished.
 - Choose **Layout** to rearrange the three panes and move the Git controls. Drag a divider to resize.
 
@@ -169,7 +171,7 @@ To build from source on Windows with Go 1.23+, the .NET 10 SDK and PowerShell 7,
 
 Packaging for macOS requires Python 3.11+ and pip. Run `./package.sh` to fetch [pinned packaging tools](Tools/installer-requirements.txt) into a temporary folder and create the drag-to-Applications installer. It verifies the app inside both archives and writes the DMG, ZIP and `SHA256SUMS` to `build/`.
 
-Pushing a tag such as `v0.2.3` matching both [Info.plist](Resources/Info.plist) and the [Windows project](Windows/BranchTrace.csproj) starts the [release workflow](.github/workflows/release.yml). Use **Run workflow** on the Actions page to check packaging without publishing. After publishing, update the version and ZIP checksum in the [Homebrew cask](Casks/branchtrace.rb) using the new release’s `SHA256SUMS`.
+Pushing a tag such as `v0.2.4` matching both [Info.plist](Resources/Info.plist) and the [Windows project](Windows/BranchTrace.csproj) starts the [release workflow](.github/workflows/release.yml). Use **Run workflow** on the Actions page to check packaging without publishing. After publishing, update the version and ZIP checksum in the [Homebrew cask](Casks/branchtrace.rb) using the new release’s `SHA256SUMS`.
 
 ## License
 

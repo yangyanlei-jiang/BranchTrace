@@ -135,7 +135,7 @@ function setFull(value,notify=true) {
   if (notify) send('fullscreen',{value});
 }
 document.addEventListener('keydown',e=>{
-  if (e.key==='Escape' && S.full && !$('#modal').open) {
+  if (e.key==='Escape' && S.full && !document.querySelector('dialog[open]')) {
     e.preventDefault();
     setFull(false);
   }

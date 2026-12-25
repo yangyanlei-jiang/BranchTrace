@@ -39,7 +39,7 @@ internal sealed partial class MainWindow : Form
     int sequence;
     bool gitBusy, gitEnabled;
     string? trustedRoot;
-    bool CanLoad => !gitBusy && ready && !reading && !workerBusy && extensions.Count != 0;
+    bool CanLoad => !Updates.Installing && !gitBusy && ready && !reading && !workerBusy && extensions.Count != 0;
     string Local(string en, string zh) => language == "zh" ? zh : en;
 
     internal MainWindow(string? input)
@@ -65,7 +65,6 @@ internal sealed partial class MainWindow : Form
                 preferences = saved.Deserialize<Dictionary<string, string>>() ?? new();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { }
-        Updates.Language = language;
     }
 
     void SavePreferences()
@@ -165,7 +164,6 @@ internal sealed partial class MainWindow : Form
             };
             core.WebMessageReceived += Receive;
             core.Navigate(Page);
-            if (preferences.GetValueOrDefault("updates") != "off") Updates.Check(this, false);
         }
         catch (Exception ex)
         {
@@ -251,11 +249,19 @@ internal sealed partial class MainWindow : Form
                     SavePreferences();
                     break;
                 case "language" when Field(message, "value") is "zh" or "en":
-                    Updates.Language = language = value.GetString()!;
+                    language = value.GetString()!;
                     SavePreferences();
                     break;
                 case "fullscreen": SetFullScreen(value.GetBoolean()); break;
-                case "updates": BeginInvoke(() => Updates.Check(this, true)); break;
+                case "updates": Updates.Check(payload => Emit("update", payload)); break;
+                case "installUpdate":
+                    if (!CanLoad) Emit("update", new { phase = "failed", reason = "busy" });
+                    else Updates.Install(this, Field(message, "version"), payload => Emit("update", payload), OpenPending);
+                    break;
+                case "cancelUpdate": Updates.Cancel(); break;
+                case "releasePage":
+                    Process.Start(new ProcessStartInfo("https://github.com/yangyanlei-jiang/BranchTrace/releases/latest") { UseShellExecute = true });
+                    break;
                 case "editorSettings": BeginInvoke(() => ConfigureEditor()); break;
                 case "openEditor" when CanLoad && root is string directory && Field(message, "path") is string source &&
                                        paths.Contains(source) && message.TryGetProperty("line", out var pos) &&
@@ -372,7 +378,7 @@ internal sealed partial class MainWindow : Form
     async void Workbench(JsonElement request)
     {
         if (!request.TryGetProperty("id", out var key) || !key.TryGetInt32(out var id)) return;
-        if (root == null || Field(request,"root") != root || !gitEnabled || gitBusy || reading)
+        if (root == null || Field(request,"root") != root || !gitEnabled || Updates.Installing || gitBusy || reading)
         {
             Emit("workbench", new { id, error = "Refresh the current working tree." });
             return;

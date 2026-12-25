@@ -19,10 +19,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     private var pending: URL?
     private var generation = 0
     private var checkingUpdate = false
+    private var availableUpdate: UpdateClient.Release?
+    private var installation: Task<Void, Never>?
+    private var canCancelUpdate = false
     private var gitBusy = false
     private var gitEnabled = false
     private var trustedRoot: URL?
-    private var canLoad: Bool { !gitBusy && !workerBusy && reading == nil && !sourceExtensions.isEmpty }
+    private var canLoad: Bool { installation == nil && !gitBusy && !workerBusy && reading == nil && !sourceExtensions.isEmpty }
 
     private var canvasOwnsFullScreen = false
     private var enteringFullScreen = false
@@ -59,7 +62,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         web.enableProjectDrops()
         web.loadFileURL(index, allowingReadAccessTo: resource)
         NSApp.activate(ignoringOtherApps: true)
-        if preferences["updates"] != "off" { checkForUpdates(manual: false) }
         if pending == nil, CommandLine.arguments.count == 2, let arg = CommandLine.arguments.last, arg.hasPrefix("/") {
             openProject(URL(fileURLWithPath: arg))
         }
@@ -129,57 +131,63 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         help.addItem(withTitle: text("User Guide", "使用说明"), action: #selector(guide), keyEquivalent: "?").target = self
     }
 
-    @objc private func checkNow() { checkForUpdates(manual: true) }
+    @objc private func checkNow() { emit("updates") }
 
-    @MainActor private func checkForUpdates(manual: Bool) {
-        let installed = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-        func message(_ body: String) {
-            let alert = NSAlert()
-            alert.messageText = "BranchTrace \(installed)"
-            alert.informativeText = body
-            alert.runModal()
-        }
-        guard !checkingUpdate else {
-            if manual { message(text("An update check is already in progress.", "正在检查或下载更新。")) }
-            return
-        }
+    @MainActor private func checkForUpdates() {
+        guard !checkingUpdate, installation == nil else { return }
         checkingUpdate = true
+        availableUpdate = nil
         Task { @MainActor in
             defer { checkingUpdate = false }
-            let release: UpdateClient.Release
-            do { release = try await UpdateClient.latest() }
-            catch {
-                if manual { message(text("Could not check GitHub Releases. Try again later.", "无法检查 GitHub 发布版本，请稍后重试。")) }
-                return
+            do {
+                let release = try await UpdateClient.latest()
+                let local = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+                let newer = UpdateClient.isNewer(release.version, than: local)
+                if newer { availableUpdate = release }
+                emit("update", ["phase": newer ? "available" : "current", "version": release.version,
+                                "size": release.size, "notes": release.notes, "date": release.published])
+            } catch {
+                emit("update", ["phase": "failed", "reason": "check"])
             }
-            guard UpdateClient.isNewer(release.version, than: installed) else {
-                if manual { message(text("You're up to date.", "已是最新版本。")) }
-                return
+        }
+    }
+
+    @MainActor private func installUpdate(_ version: String?) {
+        guard installation == nil else { return }
+        guard let release = availableUpdate, release.version == version, canLoad, window.attachedSheet == nil else {
+            emit("update", ["phase": "failed", "reason": "busy"])
+            return
+        }
+        canCancelUpdate = true
+        installation = Task { @MainActor in
+            defer {
+                canCancelUpdate = false
+                installation = nil
+                loadPending()
             }
-            guard window.attachedSheet == nil || manual else { return }
-            let alert = NSAlert()
-            alert.messageText = text("BranchTrace \(release.version) is available", "发现新版本 BranchTrace \(release.version)")
-            alert.informativeText = text("Download from GitHub, verify the archive and restart? Unsaved watches will be cleared.",
-                                         "从 GitHub 下载并校验后重启应用？当前追踪列表会清空。")
-            alert.addButton(withTitle: text("Update and Restart", "更新并重启"))
-            alert.addButton(withTitle: text("Later", "稍后"))
-            guard alert.runModal() == .alertFirstButtonReturn else { return }
-            let progress = NSAlert()
-            progress.messageText = text("Downloading and verifying the update…", "正在下载并校验更新…")
-            progress.addButton(withTitle: text("Hide", "隐藏"))
-            progress.beginSheetModal(for: window) { _ in }
-            do { try await UpdateInstaller.install(release) }
-            catch {
-                progress.window.sheetParent?.endSheet(progress.window)
-                let error = NSAlert()
-                error.messageText = text("Could not install the update.", "未能安装更新。")
-                error.informativeText = text("Check the connection and make sure the app is in a writable Applications folder. You can also update via Homebrew or the release page.",
-                                             "请检查网络和应用所在目录的写入权限。也可以通过 Homebrew 或发布页更新。")
-                error.addButton(withTitle: text("View Release", "查看发布页"))
-                error.addButton(withTitle: text("Close", "关闭"))
-                if error.runModal() == .alertFirstButtonReturn {
-                    NSWorkspace.shared.open(URL(string: "https://github.com/yangyanlei-jiang/BranchTrace/releases/latest")!)
+            do {
+                try await UpdateInstaller.install(release, progress: { [weak self] bytes in
+                    Task { @MainActor in
+                        guard let self, self.canCancelUpdate else { return }
+                        self.emit("update", ["phase": bytes == release.size ? "verifying" : "downloading",
+                                             "received": bytes])
+                    }
+                }, installing: {
+                    self.canCancelUpdate = false
+                    self.emit("update", ["phase": "installing"])
+                })
+            } catch {
+                if Task.isCancelled { emit("update", ["phase": "cancelled"]); return }
+                let reason: String
+                switch error {
+                case UpdateInstaller.Failure.unsafeLocation: reason = "location"
+                case UpdateInstaller.Failure.invalidArchive: reason = "verify"
+                case is URLError:
+                    reason = (error as? URLError)?.code == .cannotDecodeContentData ? "verify" : "network"
+                case is CocoaError: reason = "location"
+                default: reason = "install"
                 }
+                emit("update", ["phase": "failed", "reason": reason])
             }
         }
     }
@@ -332,7 +340,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         switch action {
         case "workbench":
             guard let id = body["id"] as? Int else { return }
-            guard let dir = root, body["root"] as? String == dir.path, !gitBusy, reading == nil, gitEnabled,
+            guard let dir = root, body["root"] as? String == dir.path, installation == nil, !gitBusy, reading == nil, gitEnabled,
                   let op = body["op"] as? String else {
                 emit("workbench", ["id": id, "error": "Refresh the current working tree."])
                 return
@@ -406,7 +414,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         case "fullscreen":
             if let value = body["value"] as? Bool { setCanvasFullScreen(value) }
         case "choose": choose()
-        case "updates": checkNow()
+        case "updates": checkForUpdates()
+        case "installUpdate": installUpdate(body["version"] as? String)
+        case "cancelUpdate": if canCancelUpdate { installation?.cancel() }
+        case "releasePage":
+            NSWorkspace.shared.open(URL(string: "https://github.com/yangyanlei-jiang/BranchTrace/releases/latest")!)
         case "editorSettings": Editor.configure(window: window, chinese: language == "zh")
         case "openEditor":
             guard let root, let path = body["path"] as? String, paths.contains(path),

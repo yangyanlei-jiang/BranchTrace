@@ -24,7 +24,22 @@ const DeskGit = (() => {
   if(pending.data!==S.data||pending.data.root!==root)return pending.reject(Error(t('Project changed.','项目已切换。')));
   if(m.error)pending.reject(Error(m.error));else pending.resolve(m.data);
  }
- const fail=e=>{if(root&&!$('#desk').hidden)dialog(t('Git operation stopped','Git 操作已停止'),`<p>${h(e.message)}</p>`+bar(b('refresh',t('Refresh','刷新'),'primary')))};
+ const gitMessages={
+  'Confirm HTTP for this push first.':'请先确认允许本次使用 HTTP 推送。',
+  'Protected branch. Push to a feature branch and open a merge request.':'目标分支受保护，请推送到功能分支后创建合并请求。',
+  'Git authentication failed. Check your saved credentials or SSH key.':'Git 身份验证失败，请检查已保存的凭据或 SSH 密钥。',
+  'Push access denied. Check your project and branch permissions.':'没有推送权限，请核对项目和分支的写入权限。',
+  'Server verification failed. Check the certificate or SSH host key.':'服务器验证失败，请核对证书或 SSH 主机密钥。',
+  'Cannot reach the Git server. Check the remote address, network and VPN.':'无法连接 Git 服务器，请检查远程地址、网络和 VPN。',
+  'Repository unavailable. Check the remote path and read access.':'仓库不可用，请检查远程路径和读取权限。',
+  'Unsupported Git transport. Use HTTPS or SSH.':'不支持该 Git 传输协议，请使用 HTTPS 或 SSH。',
+  "The remote rejected this push. Check the server's hook and branch rules.":'远端拒绝了这次推送，请检查服务端钩子和分支规则。',
+  'The remote branch has new commits. Synchronize it before pushing.':'远端分支有新提交，请先同步后再推送。',
+  'Push failed. Check Git credentials, branch permissions, hooks and remote updates.':'推送失败，请检查 Git 凭据、分支权限、钩子和远端更新。',
+  'Git timed out. Check the repository before retrying.':'Git 操作超时，请检查远端状态后再重试。',
+  'The repository changed. Refresh before continuing.':'仓库状态已变化，请刷新后重试。'
+ };
+ const fail=e=>{if(root&&!$('#desk').hidden)dialog(t('Git operation stopped','Git 操作已停止'),`<p>${h(t(e.message,gitMessages[e.message]||e.message))}</p>`+bar(b('refresh',t('Refresh','刷新'),'primary')))};
  function mount(){
   if(root!==S.data.root||S.demo)home();
   if(snapshot&&snapshot.branch!==S.data.branch){lab=null;undo=null}
@@ -153,7 +168,7 @@ const DeskGit = (() => {
      const lines=patchRows({patch:x.patch,status:'M'},{hunks:[]},true,{...x,index:i});
      return lines.slice(0,501).map(fn=>fn()).join('')+(lines.length>501?'<div class="notice">'+t('Large hunk. Use file actions.','大型改动块请按文件操作。')+'</div>':'');
     }).join('');
-  }catch(e){if(valid())area.innerHTML='<div class="notice">'+h(e.message)+'</div>'}
+  }catch(e){if(valid())area.innerHTML='<div class="notice">'+h(t(e.message,gitMessages[e.message]||e.message))+'</div>'}
  }
  function review(which){
   const items=(key,title,action)=>`<h3>${title} · ${current[key].length}</h3>`+
@@ -174,12 +189,35 @@ const DeskGit = (() => {
   if(!remotes.length)return dialog('Git',`<p>${t('Configure one Git remote with a single push URL first.','请先在 Git 中配置单一推送地址的远程仓库。')}</p>`);
   const dest=upstream.startsWith(remote+'/')?upstream.slice(remote.length+1):branch;
   dialog(push?t('Review push','检查推送'):t('Link upstream','关联上游分支'),
-   `<p>${h(branch)} · ${h(current.head.slice(0,10))}　${t('Ahead','领先')} ${ahead} · ${t('Behind','落后')} ${behind}</p>
-   <label class="gitfield">${t('Remote','远程仓库')}<select id="gitremote">${remotes.map(x=>`<option value="${h(x.name)}" ${remote===x.name?'selected':''}>${h(x.name)}　${h(x.host+'/'+x.project)}</option>`).join('')}</select></label>`+
+   `<div class="push-branch">${icon('branch')}<strong>${h(branch)}</strong><code>${h(current.head.slice(0,10))}</code></div>
+   <label class="gitfield">${t('Remote','远程仓库')}<select id="gitremote">${remotes.map(x=>`<option value="${h(x.name)}" ${remote===x.name?'selected':''}>${h(x.name)}　${x.http?'http://':''}${h(x.host+'/'+x.project)}</option>`).join('')}</select></label>`+
    input('dest',t('Destination branch','目标分支'),dest)+
-   (push?`<label class="gitline"><input type="checkbox" id="setTrack" ${upstream?'':'checked'}>${t('Set as upstream','关联为上游分支')}</label><p>${t('Push this branch without force. Recent commits relative to the current upstream','非强制推送当前分支。以下为相对当前上游的最近提交')}</p>`+
-    commits.map(c=>`<p><code>${h(c.hash)}</code>　${h(c.subject)}</p>`).join(''):'')+
+   (push?`<div id="pushOptions"></div><div id="pushCommits">
+     <p>${upstream?h(upstream)+' · '+t('Ahead','领先')+' '+ahead+' · '+t('Behind','落后')+' '+behind:t('Recent local commits','本地最近提交')}</p>
+     ${commits.map(c=>`<div class="push-commit"><code>${h(c.hash)}</code> ${h(c.subject)}</div>`).join('')}</div>
+     <div class="push-http" hidden><strong>${t('Unencrypted connection','未加密连接')}</strong>
+       <p>${t('HTTP can expose code and credentials. Prefer HTTPS or SSH.','HTTP 可能泄露代码和凭据，建议改用 HTTPS 或 SSH。')}</p>
+       <label class="gitline"><input id="allowHttp" type="checkbox">${t('Allow HTTP for this push only','仅允许本次使用 HTTP 推送')}</label>
+     </div>`:'')+
    bar(cancel(),!push&&upstream?b('untrack',t('Unlink','取消关联')):'',b(push?'pushNow':'trackNow',push?t('Confirm push','确认推送'):t('Link','关联'),'primary')));
+  if(!push)return;
+  const http=$('#allowHttp'),select=$('#gitremote'),target=$('#dest'),submit=$('[data-git="pushNow"]');
+  const validate=()=>{submit.disabled=!target.value.trim()||(!$('.push-http').hidden&&!http.checked)};
+  const review=()=>{
+   const tracking=$('#setTrack')?.checked??!upstream;
+   const same=upstream===select.value+'/'+target.value.trim();
+   $('#pushOptions').innerHTML=same?
+    `<div class="gitline push-linked">${icon('check')}${t('Already tracking','已关联上游')} <bdi>${h(upstream)}</bdi></div>`:
+    `<label class="gitline"><input type="checkbox" id="setTrack" ${tracking?'checked':''}>${t('Track this destination after pushing','推送成功后将目标设为上游分支')}</label>
+     <small>${upstream?t('Current upstream','当前上游')+' · '+h(upstream):t('Git will use this branch for future pulls.','关联后，Git 默认从该分支拉取。')}</small>`;
+   $('#pushCommits').hidden=!!upstream&&!same;
+   $('.push-http').hidden=!remotes.find(x=>x.name===select.value)?.http;
+   http.checked=false;
+   validate();
+  };
+  select.onchange=target.oninput=review;
+  http.onchange=validate;
+  review();
  }
 
 
@@ -306,7 +344,7 @@ const DeskGit = (() => {
    case 'trackNow':case 'untrack':case 'pushNow':{
     const remote=$('#gitremote').value,dest=$('#dest').value.trim();
     if(op!=='untrack'&&!dest){$('#dest').focus();return}
-    return write(op==='pushNow'?'push':'track',{remote,dest:op==='untrack'?'':dest,track:!!$('#setTrack')?.checked,pushVersion:current.pushVersion});
+    return write(op==='pushNow'?'push':'track',{remote,dest:op==='untrack'?'':dest,track:!!$('#setTrack')?.checked,allowHttp:!!$('#allowHttp')?.checked,pushVersion:current.pushVersion});
    }
    default:if(op.startsWith('lab'))return GitLabPlugin.open(op,{lab,current,call,t,b,bar,input,cancel,update:value=>{lab=value;draw()}});
   }

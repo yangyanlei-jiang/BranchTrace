@@ -644,3 +644,41 @@ dialog::backdrop { background:#182e3e28; }
 @media (prefers-reduced-motion:no-preference) {
   .theme-art,[data-theme=macos] #settings .pref-check input:after { transition:transform .16s ease,outline-color .16s ease; }
 }
+
+/* Push review */
+.push-branch,.push-commit { display:flex; align-items:center; gap:9px; overflow-wrap:anywhere; }
+.push-branch { color:var(--accent); }
+.push-branch strong { min-width:0; }
+.push-branch code { margin-left:auto; color:var(--muted); }
+#pushOptions { padding-block:2px; }
+#pushOptions small { display:block; color:var(--muted); margin:5px 0 0 22px; }
+.push-linked { color:var(--accent); overflow-wrap:anywhere; }
+#pushCommits { max-height:135px; overflow:auto; margin-top:9px; }
+.push-commit { padding:4px 0; }
+.push-commit code { color:var(--muted); font:11px var(--mono); }
+.push-http { margin-top:14px; padding:12px 14px; border:1px solid #efd193; border-radius:10px; background:#fff8e9; color:#814908; }
+.push-http p { font-size:12px; line-height:1.5; color:#784609; }
+.push-http label { cursor:pointer; font-weight:600; }
+#modal [data-git=pushNow]:disabled { background:#e1e6ea; color:#566572; border-color:transparent; box-shadow:none; opacity:1; }
+
+/* Application updates */
+#update-notice { position:fixed; z-index:8; top:60px; right:16px; display:flex; align-items:center; padding:5px; background:white; border:1px solid var(--line); box-shadow:0 4px 22px #0d2a431a; border-radius:12px; }
+#update-notice button:first-child { color:var(--accent); font-weight:600; }
+#update-notice button:last-child { color:var(--muted); }
+#updater { width:min(460px,90vw); padding:22px 24px 16px; }
+.update-heading,.update-actions { display:flex; align-items:center; gap:10px; }
+.update-heading { color:var(--muted); gap:14px; }
+.update-heading h2 { font-size:17px; margin-bottom:5px; color:var(--ink); }
+.update-icon { flex:none; display:grid; place-items:center; background:var(--mint); color:var(--accent); width:48px; height:48px; border-radius:14px; }
+.update-icon.warning { background:#fff3dc; color:#a25d09; }
+.update-notes:not(:empty) { margin:18px 0 8px; max-height:min(33vh,220px); overflow:auto; background:var(--light); border-radius:10px; }
+.update-notes ul { padding:10px 14px 10px 30px; margin:0; }
+.update-notes li { margin:5px 0; line-height:1.55; overflow-wrap:anywhere; }
+.update-notes li::marker { color:var(--accent); }
+#updater p,#updater output { display:block; margin:12px 0; color:var(--muted); line-height:1.5; }
+#updater .update-error { color:#954422; }
+#updater progress { margin-top:22px; accent-color:var(--accent); width:100%; height:9px; }
+#updater output { text-align:right; font-variant-numeric:tabular-nums; margin-top:3px; }
+.update-actions { justify-content:flex-end; padding-top:14px; margin-top:16px; border-top:1px solid var(--line); }
+.update-actions:empty { display:none; }
+.update-actions .primary { min-width:78px; }

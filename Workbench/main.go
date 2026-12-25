@@ -178,6 +178,10 @@ func (b *capped) Write(p []byte) (int, error) {
 	return b.Buffer.Write(p)
 }
 func call(input string, args ...string) (string, error) {
+	return gitCommand(input, "", args...)
+}
+
+func gitCommand(input, protocols string, args ...string) (string, error) {
 	flags := []string{"--no-pager", "--no-optional-locks", "--literal-pathspecs", "-c", "color.ui=false", "-c", "diff.relative=false", "-c", "core.quotePath=true", "-c", "core.fsmonitor=false", "-c", "submodule.recurse=false"}
 	cmd := exec.CommandContext(ctx, gitBin, append(flags, args...)...)
 	hide(cmd)
@@ -185,10 +189,6 @@ func call(input string, args ...string) (string, error) {
 		if !strings.HasPrefix(strings.ToUpper(kv), "GIT_") {
 			cmd.Env = append(cmd.Env, kv)
 		}
-	}
-	protocols := ""
-	if args[0] == "push" {
-		protocols = "https:ssh:file"
 	}
 	cmd.Env = append(cmd.Env, "LC_ALL=C", "GIT_TERMINAL_PROMPT=0", "GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL="+protocols)
 	var out capped
@@ -216,7 +216,7 @@ func call(input string, args ...string) (string, error) {
 		case strings.Contains(msg, "index.lock"):
 			return "", errors.New("Another Git process has locked the index.")
 		case args[0] == "push":
-			return "", errors.New("Push failed. Check Git credentials, branch permissions, hooks and remote updates.")
+			return "", pushError(msg)
 		case args[0] == "commit":
 			return "", errors.New("Commit failed. Check staged changes, signing, identity and Git hooks.")
 		case args[0] == "apply":

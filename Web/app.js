@@ -342,6 +342,8 @@ function pluginList() {
     <p>${tr('开发者可在源码的 Web/plugins 目录注册新语言，重新构建后生效。详见 PLUGINS.md。')}</p>`);
 }
 function action(act,el) {
+  if ($('#updater').open) return;
+  if (act==='updates') return Updater.open();
   if (S.busy) return;
   if (act!=='projects') closeProjects(act==='choose' || act==='recent');
   if (act==='settings' && $('#modal').open) return;
@@ -355,7 +357,6 @@ function action(act,el) {
     case 'home': setFull(false); welcome(); break;
     case 'projects': $('#projects').hidden ? openProjects() : closeProjects(true); break;
     case 'choose': send('choose'); break;
-    case 'updates': send('updates'); break;
     case 'editorSettings': send('editorSettings'); break;
     case 'recent': send('recent',{index:i}); break;
     case 'clear': send('clear'); break;
@@ -438,6 +439,7 @@ window.hostEvent=(event,payload)=>{
   switch(event) {
     case 'copyResult': toast(tr(payload?'路径复制成功':'复制失败，请重试'));break;
     case 'workbench': DeskGit.receive(payload);break;
+    case 'update': Updater.receive(payload);break;
     case 'init':
       language=payload.language==='zh'?'zh':'en';
       platform=payload.platform==='windows'?'windows':'macos';
@@ -446,6 +448,7 @@ window.hostEvent=(event,payload)=>{
       Settings.load(payload.preferences);
       localize(payload.opening);
       startEngine(payload.engine);
+      if (payload.preferences?.updates!=='off') Updater.check();
       break;
     case 'recent': closeProjects(); S.recent=payload; if (!$('#home').hidden) recentList(); break;
     case 'loading': hideInspector(); transfer=null; $('#modal').close(); busy(tr('正在读取 Git 差异…'));break;

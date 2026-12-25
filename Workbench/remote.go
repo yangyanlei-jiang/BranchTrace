@@ -43,7 +43,9 @@ func remoteStatus(branch, head string) M {
 			continue
 		}
 		host, project := remoteInfo(raw)
-		remotes = append(remotes, M{"name": name, "host": host, "project": project})
+		// Never pass the raw URL (which may contain credentials) to the UI.
+		httpRemote := strings.HasPrefix(strings.ToLower(raw), "http://")
+		remotes = append(remotes, M{"name": name, "host": host, "project": project, "http": httpRemote})
 		version += "\x00" + name + "\x00" + raw
 		if selected == "" || name == "origin" {
 			selected = name
@@ -81,10 +83,11 @@ func publish(op string, p M, branch, head string) (M, error) {
 		_, e := git("branch", "--unset-upstream")
 		return M{}, e
 	}
-	found := false
+	found, httpRemote := false, false
 	for _, r := range s["remotes"].([]M) {
 		if remote == r["name"] {
 			found = true
+			httpRemote = yes(r, "http")
 		}
 	}
 	if !found || dest == "" || strings.HasPrefix(dest, "-") {
@@ -99,7 +102,15 @@ func publish(op string, p M, branch, head string) (M, error) {
 	}
 	// Exactly one explicit, non-force refspec. Pin the reviewed commit.
 	ref := "refs/heads/" + dest
-	if _, e := git("push", "--no-follow-tags", "--", remote, head+":"+ref); e != nil {
+	protocols := "https:ssh:file"
+	if httpRemote {
+		if !yes(p, "allowHttp") {
+			return nil, errors.New("Confirm HTTP for this push first.")
+		}
+		// Limit the exception to this reviewed push. Never allow HTTPS downgrades.
+		protocols = "http:https"
+	}
+	if _, e := gitCommand("", protocols, "push", "--no-follow-tags", "--", remote, head+":"+ref); e != nil {
 		return nil, e
 	}
 	if yes(p, "track") {
@@ -108,4 +119,37 @@ func publish(op string, p M, branch, head string) (M, error) {
 		}
 	}
 	return M{}, nil
+}
+
+// Return fixed messages only. Git and credential helpers may print credentials,
+// server responses or private repository URLs to stderr.
+func pushError(message string) error {
+	contains := func(parts ...string) bool {
+		for _, part := range parts {
+			if strings.Contains(message, part) {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case contains("protected branch", "protected ref"):
+		return errors.New("Protected branch. Push to a feature branch and open a merge request.")
+	case contains("authentication failed", "terminal prompts disabled", "permission denied (publickey", "could not read username", "returned error: 401", "http basic: access denied"):
+		return errors.New("Git authentication failed. Check your saved credentials or SSH key.")
+	case contains("not allowed to push", "write access", "returned error: 403", "permission denied"):
+		return errors.New("Push access denied. Check your project and branch permissions.")
+	case contains("certificate", "host key verification failed", "ssl connect error"):
+		return errors.New("Server verification failed. Check the certificate or SSH host key.")
+	case contains("could not resolve", "couldn't connect", "failed to connect", "connection refused", "timed out", "network is unreachable"):
+		return errors.New("Cannot reach the Git server. Check the remote address, network and VPN.")
+	case contains("repository not found", "returned error: 404", "does not appear to be a git repository"):
+		return errors.New("Repository unavailable. Check the remote path and read access.")
+	case contains("transport '", "unsupported protocol"):
+		return errors.New("Unsupported Git transport. Use HTTPS or SSH.")
+	case contains("hook declined", "remote rejected"):
+		return errors.New("The remote rejected this push. Check the server's hook and branch rules.")
+	default:
+		return errors.New("Push failed. Check Git credentials, branch permissions, hooks and remote updates.")
+	}
 }
