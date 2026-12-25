@@ -416,7 +416,7 @@ function action(act,el) {
 document.addEventListener('click', e=>{
   const example=e.target.closest('[data-example]');
   if (example && !S.busy) return analyze(exampleSnapshot(),true,example.dataset.example);
-  const el=e.target.closest('button[data-act]');
+  const el=e.target.closest('button[data-act],#scene .node[data-act]');
   if(el) action(el.dataset.act,el);
   else if(e.target===$('#modal')) {
     const r=e.target.getBoundingClientRect();
@@ -480,12 +480,12 @@ function localize(opening=false) {
   markGraph();
   scene.querySelectorAll('.node').forEach(card=>{
     const n=S.index.get(card.dataset.id);
-    if (n?.kind==='file' && !dir(n.path)) card.querySelector('.node-sub .clip').textContent=tr('根目录');
+    if (n) card.querySelector('.node-sub').textContent=graphSubtitle(n);
   });
   scene.querySelectorAll('.edge-name').forEach(label=>{
     label.textContent=edgeDescription(label.classList.contains('constant')?'constant':label.classList.contains('dispatch')?'dispatch':'pipeline');
   });
-  scene.querySelectorAll('.constant-caption').forEach(el=>{ el.textContent=tr('常量'); });
+  fitGraphLabels('.node-sub');
   detail(page);
   if ($('.codearea')) $('.codearea').scrollTop=offset;
 }

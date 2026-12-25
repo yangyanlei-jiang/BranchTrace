@@ -123,6 +123,24 @@ function watchPanel() {
       <small>L${s.line}</small></button>`).join('')}</div></div>`;
 }
 
+function graphBadges(items) {
+  if (!items.length) return '';
+  const shown=items.length<=4?items:items.slice(0,3).concat({
+    label:'+'+(items.length-3), title:items.slice(3).map(item=>item.title||item.label).join(' · ')
+  });
+  // Leave room for the arrow between the two badge columns.
+  return '<g class="badges">'+shown.map(({label,title,color,changed,event},i)=>{
+    const width=color?96:Math.min(96,Math.max(42,label.length*7+18));
+    const x=9+i%2*112, y=-15-(Math.ceil(shown.length/2)-1-Math.floor(i/2))*22;
+    const extra=event?Math.ceil(Math.max(3,event.length)*6.6)+9:0;
+    return `<g transform="translate(${x} ${y})" class="${color?'var-tag':'caller-tag'} ${changed?'written':''}" style="--v:${color||'#235fa5'}">
+      <title>${h(title||label)}</title><rect width="${width}" height="19" rx="5"/>
+      ${color?'<circle cx="9" cy="9.5" r="3.5"/>':''}
+      <text x="${color?16:6}" y="13" data-limit="${width-(color?22:12)-extra}">${h(label)}</text>
+      ${event?`<text x="${width-5}" y="13" text-anchor="end">${h(event)}</text>`:''}
+    </g>`;
+  }).join('')+'</g>';
+}
 function markGraph() {
   const incoming=S.incoming.get(S.selected)||[];
   const parents=new Map(incoming.map(e=>[e.from,e.kind]));
@@ -132,7 +150,7 @@ function markGraph() {
     card.classList.toggle('caller',caller);
     card.querySelector('.badges')?.remove();
     const badges=[];
-    if (caller) badges.push(`<span class="caller-tag">${parents.get(id)==='constant'?tr('引用方'):lang('Caller','调用方')}</span>`);
+    if (caller) badges.push({label:parents.get(id)==='constant'?tr('引用方'):lang('Caller','调用方')});
     for (const w of watches) {
       const steps=w.byNode.get(id);
       if (!steps) continue;
@@ -142,10 +160,11 @@ function markGraph() {
         steps.some(s=>s.kind==='pass')?lang('Passed','传递'):lang('Used','使用');
       const name=steps[0].name||w.name;
       const title=w.name+' → '+name+' · '+event;
-      badges.push(`<span class="var-tag ${changed?'written':''}" style="--v:${w.color}" title="${h(title)}">${dot(w.color)}<span class="clip">${h(name)}</span> ${event}</span>`);
+      badges.push({label:name,title,color:w.color,changed,event});
     }
-    if (badges.length) card.insertAdjacentHTML('beforeend',`<span class="badges">${badges.join('')}</span>`);
+    if (badges.length) card.insertAdjacentHTML('beforeend',graphBadges(badges));
   }
+  fitGraphLabels('.badges [data-limit]');
   for (const line of scene.querySelectorAll('.wire')) line.classList.toggle('calling', line.dataset.to===S.selected);
 }
 

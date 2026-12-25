@@ -22,7 +22,7 @@ function hideInspector() {
 }
 function locateInspector() {
   if (inspector.hidden) return;
-  const anchor=scene.querySelector('.chosen');
+  const anchor=scene.querySelector('.chosen .node-body');
   if (!anchor) { hideInspector(); return; }
   const area=view.getBoundingClientRect(), box=anchor.getBoundingClientRect();
   const width=Math.min(345,area.width-20);

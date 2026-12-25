@@ -86,7 +86,7 @@ function startDemo({graph, ids, route, plugins}) {
   // Web/app.js updates the selection from search, file pickers and watch steps too.
   new MutationObserver(updateStep).observe($('#detail'), {childList:true});
   document.addEventListener('click', e => {
-    const button = e.target.closest('button');
+    const button = e.target.closest('button,#scene .node');
     if (!button) return;
     const {act, step, panel:target} = button.dataset;
     if (button.hasAttribute('data-reset')) return reset();

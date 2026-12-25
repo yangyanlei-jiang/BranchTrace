@@ -159,6 +159,52 @@ function goNode(id, asFile=false) {
   sidebar();
   detail();
 }
+// The whole graph lives in SVG user space. Never scale a composited HTML layer.
+function graphSubtitle(n) {
+  if (n.kind==='file') return dir(n.path)||tr('根目录');
+  const prefix=n.kind==='constant'?tr('常量'):n.route && n.kind==='controller'?methodTitle(n):'';
+  return (prefix?prefix+' · ':'')+leaf(n.path);
+}
+function graphCard(n,x,y) {
+  const route=n.route?.match(/^(\S+) (.+)$/);
+  const verb=route?.[1], width=verb?Math.min(80,Math.ceil(verb.length*7+12)):23;
+  const iconBox=verb
+    ? `<g class="node-verb ${verb==='GET'?'get':''}"><rect width="${width}" height="22" rx="5"/>
+        <text data-limit="${width-6}" text-anchor="middle" x="${width/2}" y="15">${h(verb)}</text></g>`
+    : `<g class="node-icon"><rect width="23" height="23" rx="6"/><g transform="translate(3.5 3.5)">${icon(glyph(n),16)}</g></g>`;
+  const title=nodeTitle(n)+' · '+(n.route && n.kind==='controller'?methodTitle(n)+' · ':'')+n.path+':'+n.line;
+  const stats=n.changed
+    ? `<tspan fill="#066e50">+${h(n.additions||0)}</tspan><tspan dx="6" fill="#b13b46">−${h(n.deletions||0)}</tspan>`
+    : 'L'+h(n.line);
+  return `<g class="node ${n.changed?'edited':''} ${n.route?'api':''}" role="button" tabindex="0"
+      data-act="node" data-id="${h(n.id)}" aria-label="${h(title)}" transform="translate(${x-nodeWidth/2} ${y})">
+    <title>${h(title)}</title>
+    <rect class="node-ring" width="${nodeWidth}" height="${nodeHeight}" rx="12"/>
+    <rect class="node-body" width="${nodeWidth}" height="${nodeHeight}" rx="12"/>
+    <g transform="translate(14 14)">${iconBox}</g>
+    <text class="node-title" x="${22+width}" y="30" data-limit="${nodeWidth-36-width}">${h(route?.[2]||nodeTitle(n))}</text>
+    <text class="node-sub" x="14" y="60" data-limit="auto">${h(graphSubtitle(n))}</text>
+    <text class="node-stat" text-anchor="end" x="${nodeWidth-14}" y="60">${stats}</text>
+  </g>`;
+}
+// Measure once per layout, in graph units. Zoom and pan never rebuild labels.
+function fitGraphLabels(selector) {
+  const replacements=[];
+  for (const el of scene.querySelectorAll(selector)) {
+    const limit=el.dataset.limit==='auto'
+      ? nodeWidth-36-el.nextElementSibling.getComputedTextLength() : Number(el.dataset.limit);
+    if (el.getComputedTextLength()<=limit) continue;
+    const text=el.textContent;
+    let lo=0, hi=el.getNumberOfChars();
+    while (lo+1<hi) {
+      const mid=(lo+hi)>>1;
+      if (el.getSubStringLength(0,mid)+14<=limit) lo=mid;
+      else hi=mid;
+    }
+    replacements.push([el,text.slice(0,lo).replace(/[\uD800-\uDBFF]$/,'')+'…']);
+  }
+  for (const [el,value] of replacements) el.textContent=value;
+}
 function layout(visible,layer) {
   const levels = new Map();
   for(const id of visible) {
@@ -176,13 +222,7 @@ function layout(visible,layer) {
     const n = S.index.get(id);
     const x = camera.w/2+(j-(ids.length-1)/2)*horizontal, y=i*vertical;
     camera.points.set(id,{x,y});
-    const handler = n.route && n.kind==='controller' ? methodTitle(n)+' · ' : '';
-    const subtitle = n.kind==='file' ? dir(n.path)||tr('根目录') : handler + leaf(n.path);
-    const constant = n.kind==='constant' ? `<span class="constant-caption">${tr('常量')}</span> · ` : '';
-    cards.push(`<button type="button" class="node ${n.changed?'edited':''} ${n.route?'api':''}" data-act="node" data-id="${h(id)}" style="left:${x-nodeWidth/2}px;top:${y}px;width:${nodeWidth}px;height:${nodeHeight}px" title="${h(nodeTitle(n)+' · '+handler+n.path+':'+n.line)}">
-      <span class="node-title">${n.route?routeLabel(n):`<span class="node-icon">${icon(glyph(n),16)}</span><strong class="clip">${h(nodeTitle(n))}</strong>`}</span>
-      <span class="node-sub"><span class="clip">${constant}${h(subtitle)}</span>${n.changed?stats(n):`<span class="line">L${n.line}</span>`}</span>
-    </button>`);
+    cards.push(graphCard(n,x,y));
   }));
   const wires=[], labelled=new Set();
   for (const from of visible) {
@@ -211,14 +251,17 @@ function layout(visible,layer) {
       wires.push(`<path data-to="${h(edge.to)}" d="${d}" class="wire ${color}" marker-end="url(#${color})" ${pattern?`stroke-dasharray="${pattern}"`:''}/><circle class="port ${color}" cx="${a.x}" cy="${start}" r="3.6"/>`);
     }
   }
-  scene.innerHTML = `<svg class="wires" width="${camera.w}" height="${camera.h}"><defs>
-    ${['green','gray','amber'].map((c,i)=>`<marker id="${c}" viewBox="0 0 9 9" refX="4.5" refY="4.5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L9 4.5L0 9Z" fill="${i===2?'#be7b21':i?'#9eadb7':'#35a18a'}"/></marker>`).join('')}</defs>${wires.join('')}</svg>${cards.join('')}`;
+  scene.innerHTML = `<defs>
+    ${['green','gray','amber'].map((c,i)=>`<marker id="${c}" viewBox="0 0 9 9" refX="4.5" refY="4.5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L9 4.5L0 9Z" fill="${i===2?'#be7b21':i?'#9eadb7':'#35a18a'}"/></marker>`).join('')}</defs>
+    <g class="wires">${wires.join('')}</g>${cards.join('')}`;
+  fitGraphLabels('[data-limit]');
 }
 function move() {
   // Keep text aligned to physical pixels without rounding accumulated pan input.
   const dpr=window.devicePixelRatio||1;
   const x=Math.round(camera.x*dpr)/dpr, y=Math.round(camera.y*dpr)/dpr;
-  scene.style.transform = `translate(${x}px,${y}px) scale(${camera.k})`;
+  const w=view.clientWidth, h=view.clientHeight, k=camera.k;
+  if (w && h) scene.setAttribute('viewBox', `${-x/k} ${-y/k} ${w/k} ${h/k}`);
   $('#scale').textContent = Math.round(camera.k*100)+'%';
   view.style.backgroundPosition = `${x}px ${y}px`;
 }
@@ -247,7 +290,7 @@ function focusNode() {
   }
 }
 function zoom(ratio,x=view.clientWidth/2,y=view.clientHeight/2) {
-  const next=Math.max(.18, Math.min(2.3,camera.k*ratio));
+  const next=Math.max(.18, Math.min(4,camera.k*ratio));
   camera.x=x-(x-camera.x)*next/camera.k;
   camera.y=y-(y-camera.y)*next/camera.k;
   camera.k=next;
@@ -256,7 +299,7 @@ function zoom(ratio,x=view.clientWidth/2,y=view.clientHeight/2) {
 }
 let drag;
 view.onpointerdown=e=>{
-  if(e.button || e.target.closest('button,#zoom')) return;
+  if(e.button || e.target.closest('button,.node,#zoom')) return;
   view.setPointerCapture(e.pointerId);
   drag={x:e.clientX-camera.x,y:e.clientY-camera.y};
   view.classList.add('drag');
@@ -279,7 +322,16 @@ view.onwheel=e=>{
 let lastScale;
 view.addEventListener('gesturestart',e=>{e.preventDefault();lastScale=1;});
 view.addEventListener('gesturechange',e=>{e.preventDefault();zoom(e.scale/lastScale);lastScale=e.scale;});
-new ResizeObserver(()=>{if(camera.auto&&!$('#desk').hidden)fitGraph();}).observe(view);
+scene.addEventListener('keydown',e=>{
+  if (!e.target.matches('.node') || !['Enter',' '].includes(e.key)) return;
+  e.preventDefault();
+  if (!e.repeat) action('node',e.target);
+});
+new ResizeObserver(()=>{
+  if ($('#desk').hidden || !S.active) return;
+  if (camera.auto) fitGraph();
+  else move();
+}).observe(view);
 $('#split').onpointerdown=e=>{
   $('#split').setPointerCapture(e.pointerId);
   $('#split').onpointermove=e=>{
