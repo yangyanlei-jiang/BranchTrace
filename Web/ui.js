@@ -5,6 +5,8 @@ const h = escapeText;
 const leaf = path => path.split('/').pop();
 const dir = path => path.slice(0, path.lastIndexOf('/') + 1);
 const icons = {
+  settings:'M10 2h4l.6 2.1 1.9.8 2-1.1 2.7 2.7-1.1 2 .8 1.9L23 11v2l-2.1.6-.8 1.9 1.1 2-2.7 2.7-2-1.1-1.9.8L14 22h-4l-.6-2.1-1.9-.8-2 1.1-2.7-2.7 1.1-2-.8-1.9L1 13v-2l2.1-.6.8-1.9-1.1-2 2.7-2.7 2 1.1 1.9-.8zM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0',
+  font:'M3 6V4h14v2M10 4v16M6 20h8M15 12v-2h7v2M18.5 10v10M16 20h5',
   up:'M12 16V3m-6 6 6-6 6 6M4 15v5h16v-5',
   crown:'M3 6l5 4 4-7 4 7 5-4-2 11H5zM6 20h12',
   swap:'M3 8h17l-4-4M21 16H4l4 4',

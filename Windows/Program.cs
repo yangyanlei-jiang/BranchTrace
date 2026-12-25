@@ -29,6 +29,7 @@ internal sealed partial class MainWindow : Form
     readonly HashSet<string> extensions = new(StringComparer.OrdinalIgnoreCase);
     HashSet<string> paths = new();
     string[] recent = [];
+    Dictionary<string, string> preferences = new();
     string language = "en", engine = "";
     string? root, pending;
     bool ready, workerBusy = true, reading;
@@ -60,6 +61,8 @@ internal sealed partial class MainWindow : Form
             if (data.TryGetProperty("recent", out var list) && list.ValueKind == JsonValueKind.Array)
                 recent = list.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String)
                     .Select(x => x.GetString()!).Where(LocalPath).Take(6).ToArray();
+            if (data.TryGetProperty("preferences", out var saved) && saved.ValueKind == JsonValueKind.Object)
+                preferences = saved.Deserialize<Dictionary<string, string>>() ?? new();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { }
         Updates.Language = language;
@@ -67,7 +70,7 @@ internal sealed partial class MainWindow : Form
 
     void SavePreferences()
     {
-        try { File.WriteAllText(Preferences, JsonSerializer.Serialize(new { language, recent, editorPath })); }
+        try { File.WriteAllText(Preferences, JsonSerializer.Serialize(new { language, recent, editorPath, preferences })); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
@@ -94,7 +97,7 @@ internal sealed partial class MainWindow : Form
           document.addEventListener('keydown', e => {
             if (e.altKey || e.metaKey || e.repeat) return;
             const key = e.key.toLowerCase();
-            const command = e.ctrlKey ? {o:e.shiftKey?'chooseFile':'choose',r:'refresh',f:'search',0:'home'}[key]
+            const command = e.ctrlKey ? {',':'settings',o:e.shiftKey?'chooseFile':'choose',r:'refresh',f:'search',0:'home'}[key]
                                       : {f1:'help',f11:'full'}[key];
             if (!command) return;
             e.preventDefault();
@@ -162,7 +165,7 @@ internal sealed partial class MainWindow : Form
             };
             core.WebMessageReceived += Receive;
             core.Navigate(Page);
-            Updates.Check(this, false);
+            if (preferences.GetValueOrDefault("updates") != "off") Updates.Check(this, false);
         }
         catch (Exception ex)
         {
@@ -201,11 +204,12 @@ internal sealed partial class MainWindow : Form
                     break;
                 case "ready" when !ready:
                     ready = true;
-                    pending ??= recent.FirstOrDefault(path => {
-                        string marker = Path.Combine(path, ".git");
-                        return Directory.Exists(marker) || File.Exists(marker);
-                    });
-                    Emit("init", new { engine, language, recent, opening = pending != null, platform = "windows", version = Version });
+                    if (preferences.GetValueOrDefault("reopen") != "off")
+                        pending ??= recent.FirstOrDefault(path => {
+                            string marker = Path.Combine(path, ".git");
+                            return Directory.Exists(marker) || File.Exists(marker);
+                        });
+                    Emit("init", new { engine, language, recent, preferences, opening = pending != null, platform = "windows", version = Version });
                     break;
                 case "extensions" when message.TryGetProperty("names", out var names) && names.ValueKind == JsonValueKind.Array:
                     extensions.Clear();
@@ -239,6 +243,12 @@ internal sealed partial class MainWindow : Form
                     break;
                 case "refresh" when root != null && message.TryGetProperty("working", out var working):
                     LoadProject(root, Field(message, "base"), working.GetBoolean(), Field(message, "source"));
+                    break;
+                case "preferences" when value.ValueKind == JsonValueKind.Object:
+                    if (value.GetRawText().Length > 8192 || value.EnumerateObject().Any(p =>
+                        p.Name.Length > 32 || p.Value.ValueKind != JsonValueKind.String || p.Value.GetString()!.Length > 80)) break;
+                    preferences = value.Deserialize<Dictionary<string, string>>()!;
+                    SavePreferences();
                     break;
                 case "language" when Field(message, "value") is "zh" or "en":
                     Updates.Language = language = value.GetString()!;

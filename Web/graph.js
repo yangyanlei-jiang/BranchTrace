@@ -215,14 +215,17 @@ function layout(visible,layer) {
     ${['green','gray','amber'].map((c,i)=>`<marker id="${c}" viewBox="0 0 9 9" refX="4.5" refY="4.5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L9 4.5L0 9Z" fill="${i===2?'#be7b21':i?'#9eadb7':'#35a18a'}"/></marker>`).join('')}</defs>${wires.join('')}</svg>${cards.join('')}`;
 }
 function move() {
-  scene.style.transform = `translate(${camera.x}px,${camera.y}px) scale(${camera.k})`;
+  // Keep text aligned to physical pixels without rounding accumulated pan input.
+  const dpr=window.devicePixelRatio||1;
+  const x=Math.round(camera.x*dpr)/dpr, y=Math.round(camera.y*dpr)/dpr;
+  scene.style.transform = `translate(${x}px,${y}px) scale(${camera.k})`;
   $('#scale').textContent = Math.round(camera.k*100)+'%';
-  view.style.backgroundPosition = `${camera.x}px ${camera.y}px`;
+  view.style.backgroundPosition = `${x}px ${y}px`;
 }
 function fitGraph() {
   if (!S.active) return;
   const w=view.clientWidth,h=view.clientHeight-48;
-  camera.k=Math.max(.55,Math.min(1.08,(w-44)/camera.w,(h-42)/camera.h));
+  camera.k=Math.max(.55,Math.min(1,(w-44)/camera.w,(h-42)/camera.h));
   camera.x=(w-camera.w*camera.k)/2;
   camera.y=Math.max(24,(h-camera.h*camera.k)/2);
   camera.auto=true;

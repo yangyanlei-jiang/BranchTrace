@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     private var sourceExtensions = Set<String>()
     private var recent = UserDefaults.standard.stringArray(forKey: "recentRoots") ?? []
     private var language = UserDefaults.standard.string(forKey: "language") == "zh" ? "zh" : "en"
+    private var preferences = UserDefaults.standard.dictionary(forKey: "preferences") as? [String: String] ?? [:]
     private var workerBusy = true
     private var reading: URL?
     private var pending: URL?
@@ -58,7 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         web.enableProjectDrops()
         web.loadFileURL(index, allowingReadAccessTo: resource)
         NSApp.activate(ignoringOtherApps: true)
-        checkForUpdates(manual: false)
+        if preferences["updates"] != "off" { checkForUpdates(manual: false) }
         if pending == nil, CommandLine.arguments.count == 2, let arg = CommandLine.arguments.last, arg.hasPrefix("/") {
             openProject(URL(fileURLWithPath: arg))
         }
@@ -100,6 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         }
         let app = menu("BranchTrace")
         app.addItem(withTitle: text("About BranchTrace", "关于 BranchTrace"), action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        app.addItem(withTitle: text("Settings…", "设置…"), action: #selector(showSettings), keyEquivalent: ",").target = self
         app.addItem(withTitle: text("Check for Updates…", "检查更新…"), action: #selector(checkNow), keyEquivalent: "").target = self
         app.addItem(.separator())
         app.addItem(withTitle: text("Hide BranchTrace", "隐藏 BranchTrace"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
@@ -184,6 +186,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
 
     @objc private func refresh() { emit("refresh") }
     @objc private func search() { emit("search") }
+    @objc private func showSettings() { emit("settings") }
     @objc private func guide() { emit("help") }
     @objc private func home() { emit("home") }
 
@@ -371,13 +374,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
                 let code = try scripts.map { try String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n;\n")
                 let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
                 // An explicit Finder/CLI open takes priority. A linked worktree has a .git file.
-                if pending == nil, root == nil, let path = recent.first(where: {
+                if preferences["reopen"] != "off", pending == nil, root == nil, let path = recent.first(where: {
                     $0.hasPrefix("/") && FileManager.default.fileExists(atPath: ($0 as NSString).appendingPathComponent(".git"))
                 }) {
                     pending = URL(fileURLWithPath: path, isDirectory: true)
                 }
                 emit("init", ["recent": recent, "engine": code, "language": language, "version": version,
-                              "opening": pending != nil])
+                              "preferences": preferences, "opening": pending != nil])
             } catch {
                 emit("error", text("Could not load language plugins. Check the app bundle.",
                                    "无法载入分析插件。请检查应用包是否完整。"))
@@ -390,6 +393,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             guard let value = body["value"] as? Bool else { return }
             workerBusy = value
             loadPending()
+        case "preferences":
+            guard let values = body["value"] as? [String: String], values.count <= 32,
+                  values.allSatisfy({ $0.key.count <= 32 && $0.value.count <= 80 }) else { return }
+            preferences = values
+            UserDefaults.standard.set(values, forKey: "preferences")
         case "language":
             guard let value = body["value"] as? String, ["en", "zh"].contains(value), value != language else { return }
             language = value

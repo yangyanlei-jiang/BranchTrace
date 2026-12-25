@@ -31,7 +31,9 @@ BranchTrace keeps unchanged calls in the graph so you can follow the path from t
 
 Drop a trusted project folder or file onto BranchTrace, or press `⌘O`. BranchTrace finds the Git root and focuses a dropped file if it changed. Click the project name to switch to a recent repository or choose **Add project**. Press Escape to keep the current graph. On Windows, use Ctrl in place of ⌘ and `Ctrl+Shift+O` to open a single file.
 
-On launch, BranchTrace reopens the most recent available repository. An explicitly opened file or folder takes priority. If no recent repository is available, the start screen lets you choose one.
+By default, BranchTrace reopens the most recent available repository. An explicitly opened file or folder takes priority. If no recent repository is available, the start screen lets you choose one.
+
+Click the gear in the toolbar or press `⌘,` on macOS or `Ctrl+,` on Windows to open **Settings**. **General** controls language, reopening projects and update checks. In **Appearance**, choose **Classic** (default) or **macOS**. Both are available on each platform and share your fonts and diff colors. **Fonts** and **Diff** preview code fonts, line spacing, wrapping, tab width, line numbers, syntax highlighting and colors. Changes apply immediately and stay on this device. **Restore page defaults** resets only the current page. **Tools** opens the IDE picker and plugin list.
 
 ### Choose what to compare
 
@@ -111,7 +113,7 @@ To update, run `brew update` and then `brew upgrade --cask yangyanlei-jiang/bran
 
 ## Updates
 
-Starting with 0.1.3, BranchTrace checks the public GitHub Releases API at startup. Select **Check for updates** on the start screen or in Help to check again. If you choose to update, BranchTrace downloads the ZIP, checks its size and SHA-256 against GitHub’s values, installs it and restarts. Restarting clears session watches. The app must be in a writable folder. For Homebrew, use the upgrade command above to keep its recorded version in sync. If you use a version earlier than 0.1.3, install the latest release manually.
+Starting with 0.1.3, BranchTrace checks the public GitHub Releases API at startup by default. Select **Check for updates** on the start screen or in Help to check again. If you choose to update, BranchTrace downloads the ZIP, checks its size and SHA-256 against GitHub’s values, installs it and restarts. Restarting clears session watches. The app must be in a writable folder. For Homebrew, use the upgrade command above to keep its recorded version in sync. If you use a version earlier than 0.1.3, install the latest release manually.
 
 ## Jump to the IDE
 
@@ -167,7 +169,7 @@ To build from source on Windows with Go 1.23+, the .NET 10 SDK and PowerShell 7,
 
 Packaging for macOS requires Python 3.11+ and pip. Run `./package.sh` to fetch [pinned packaging tools](Tools/installer-requirements.txt) into a temporary folder and create the drag-to-Applications installer. It verifies the app inside both archives and writes the DMG, ZIP and `SHA256SUMS` to `build/`.
 
-Pushing a tag such as `v0.2.2` matching both [Info.plist](Resources/Info.plist) and the [Windows project](Windows/BranchTrace.csproj) starts the [release workflow](.github/workflows/release.yml). Use **Run workflow** on the Actions page to check packaging without publishing. After publishing, update the version and ZIP checksum in the [Homebrew cask](Casks/branchtrace.rb) using the new release’s `SHA256SUMS`.
+Pushing a tag such as `v0.2.3` matching both [Info.plist](Resources/Info.plist) and the [Windows project](Windows/BranchTrace.csproj) starts the [release workflow](.github/workflows/release.yml). Use **Run workflow** on the Actions page to check packaging without publishing. After publishing, update the version and ZIP checksum in the [Homebrew cask](Casks/branchtrace.rb) using the new release’s `SHA256SUMS`.
 
 ## License
 

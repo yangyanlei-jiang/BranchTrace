@@ -13,7 +13,7 @@ function welcome() {
   $('#home').hidden = false;
   $('#home').innerHTML = `
     <header><div class="brand">BranchTrace</div><span class="spacer"></span>
-      ${languageButton()}<button data-act="help" class="quiet">${icon('help')}${tr('使用说明')}</button></header>
+      ${languageButton()}${Settings.button()}<button data-act="help" class="quiet">${icon('help')}${tr('使用说明')}</button></header>
     <div class="welcome">
       <section class="intro">
         <div class="eyebrow">${icon('branch',18)} ${tr('GIT 分支分析')}</div>
@@ -200,7 +200,7 @@ function toolbar() {
     ${S.demo ? `<button data-act="choose" class="primary">${icon('folder')}${tr('关联 Git 仓库')}</button>` :
     `<label class="working${canWork?'':' unavailable'}" title="${h(workingHint)}"><input type="checkbox" id="working" ${d.includeWorking?'checked':''} ${canWork?'':'disabled'}>${tr('包含工作区')}</label>
     ${actionButton('refresh','refresh',tr('刷新分析 ⌘R'))}${actionButton('choose','folder',tr('打开其他仓库 ⌘O'))}`}
-    ${languageButton()}${actionButton('help','help',tr('使用说明'))}
+    ${languageButton()}${Settings.button()}${actionButton('help','help',tr('使用说明'))}
   `;
   $('#plugins').innerHTML = `${icon('plug')}${tr('语言插件')} <span class="spacer"></span>${S.plugins.length} ${tr('个已加载')} ${icon('next',14)}`;
   $('#status').innerHTML = `<span class="ok">${icon('check',14)}${S.demo?tr('示例仓库'):tr('本地分析完成')}</span>
@@ -344,11 +344,13 @@ function pluginList() {
 function action(act,el) {
   if (S.busy) return;
   if (act!=='projects') closeProjects(act==='choose' || act==='recent');
+  if (act==='settings' && $('#modal').open) return;
   if ($('#modal').open) $('#modal').close();
   if (['method','methods','dismiss','track'].includes(act)) return inspectAction(act,el);
   hideInspector();
   const id=el?.dataset.id, i=Number(el?.dataset.index);
   switch(act) {
+    case 'settings': Settings.open(); break;
     case 'language': language=language==='en'?'zh':'en'; send('language',{value:language}); localize(); break;
     case 'home': setFull(false); welcome(); break;
     case 'projects': $('#projects').hidden ? openProjects() : closeProjects(true); break;
@@ -393,7 +395,7 @@ function action(act,el) {
     case 'minus': zoom(1/1.15); break;
     case 'fit': fitGraph(); break;
     case 'reset': zoom(1/camera.k); break;
-    case 'wrap': S.wrap=!S.wrap; detail(page); break;
+    case 'wrap': Settings.toggleWrap(); break;
     case 'fileTab': case 'diff': case 'source': S.tab=act==='fileTab'?'file':act;detail();break;
     case 'prev': detail(page-500);break;
     case 'more': detail(page+500);break;
@@ -436,7 +438,15 @@ window.hostEvent=(event,payload)=>{
   switch(event) {
     case 'copyResult': toast(tr(payload?'路径复制成功':'复制失败，请重试'));break;
     case 'workbench': DeskGit.receive(payload);break;
-    case 'init': language = payload.language==='zh'?'zh':'en'; platform = payload.platform==='windows'?'windows':'macos'; S.version=payload.version; S.recent=payload.recent; localize(payload.opening); startEngine(payload.engine); break;
+    case 'init':
+      language=payload.language==='zh'?'zh':'en';
+      platform=payload.platform==='windows'?'windows':'macos';
+      S.version=payload.version;
+      S.recent=payload.recent;
+      Settings.load(payload.preferences);
+      localize(payload.opening);
+      startEngine(payload.engine);
+      break;
     case 'recent': closeProjects(); S.recent=payload; if (!$('#home').hidden) recentList(); break;
     case 'loading': hideInspector(); transfer=null; $('#modal').close(); busy(tr('正在读取 Git 差异…'));break;
     case 'snapshotStart': transfer=payload; transfer.files=[]; break;

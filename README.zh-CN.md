@@ -31,7 +31,9 @@
 
 按 `⌘O` 或将可信的项目文件夹或文件拖入窗口。应用会找到 Git 根目录，拖入有改动的文件时会直接定位到该文件。点击顶栏项目名可切换最近的仓库或选择「新增项目」，按 Esc 可保留当前视图。Windows 上请用 Ctrl 代替 ⌘，用 `Ctrl+Shift+O` 打开单个文件。
 
-启动时，BranchTrace 会直接打开最近可用的仓库。如果指定了文件或文件夹，优先打开它所在的仓库。没有可用的最近项目时，会显示起始页供你选择。
+启动时，BranchTrace 默认打开最近可用的仓库。如果指定了文件或文件夹，优先打开它所在的仓库。没有可用的最近项目时，会显示起始页供你选择。
+
+点击顶栏齿轮，或按 macOS 的 `⌘,`、Windows 的 `Ctrl+,` 打开「设置」。「通用」可切换语言、设置启动时是否打开最近仓库和检查更新。两端都可以在「外观」切换「经典」（默认）和「macOS」主题，切换时会保留字体和差异配色。「字体」和「差异」可实时预览字体、行高、换行、制表符宽度、行号、语法高亮和增删行配色。更改自动保存在本机，「恢复本页默认值」只影响当前页。「工具」可选择 IDE 和查看语言插件。
 
 ### 选择比较范围
 
@@ -111,7 +113,7 @@ brew install --cask yangyanlei-jiang/branchtrace/branchtrace
 
 ## 检查更新
 
-从 0.1.3 起，应用启动时会访问 GitHub 公开发布接口检查新版，不发送本地代码或仓库路径。在起始页或使用说明中也可点击「检查更新」。确认更新后，应用下载对应平台的 ZIP，核对 GitHub 提供的文件大小和 SHA-256，安装并重启。重启会清空当前追踪列表。请将应用放在可写位置。用 Homebrew 安装时，建议通过上面的升级命令保持版本记录同步。使用 0.1.3 之前版本的用户请手动安装最新版。
+从 0.1.3 起，应用启动时默认会访问 GitHub 公开发布接口检查新版，不发送本地代码或仓库路径。在起始页或使用说明中也可点击「检查更新」。确认更新后，应用下载对应平台的 ZIP，核对 GitHub 提供的文件大小和 SHA-256，安装并重启。重启会清空当前追踪列表。请将应用放在可写位置。用 Homebrew 安装时，建议通过上面的升级命令保持版本记录同步。使用 0.1.3 之前版本的用户请手动安装最新版。
 
 ## 在 IDE 中定位代码
 
@@ -167,7 +169,7 @@ open build/BranchTrace.app
 
 macOS 打包需要 Python 3.11 或更高版本和 pip。构建后运行 `./package.sh`，脚本会在临时目录下载[固定版本的打包工具](Tools/installer-requirements.txt)，创建拖拽安装窗口，验证两个安装包中的应用，并在 `build/` 生成 DMG、ZIP 和 `SHA256SUMS`。
 
-推送与 [Info.plist](Resources/Info.plist) 和 [Windows 项目](Windows/BranchTrace.csproj) 版本号一致的标签（如 `v0.2.2`）会触发[自动发布流程](.github/workflows/release.yml)。在 Actions 页面点击 **Run workflow** 只会验证打包，不会发布。发布后，用新版本的 `SHA256SUMS` 更新 [Homebrew 配置](Casks/branchtrace.rb) 中的版本号和 ZIP 校验值。
+推送与 [Info.plist](Resources/Info.plist) 和 [Windows 项目](Windows/BranchTrace.csproj) 版本号一致的标签（如 `v0.2.3`）会触发[自动发布流程](.github/workflows/release.yml)。在 Actions 页面点击 **Run workflow** 只会验证打包，不会发布。发布后，用新版本的 `SHA256SUMS` 更新 [Homebrew 配置](Casks/branchtrace.rb) 中的版本号和 ZIP 校验值。
 
 ## 许可
 
