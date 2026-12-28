@@ -17,7 +17,7 @@ function fileCard(f, index, selected) {
   const path=f.oldPath ? f.oldPath+' → '+f.path : f.path;
   const title=[path,tr(fileTypes[status]||status),...scopes.map(k=>tr(fileLocations[k][1]))].join(' · ');
   const old=f.oldPath && (leaf(f.oldPath)===leaf(f.path) ? f.oldPath : leaf(f.oldPath));
-  const location=old || dir(f.path) || tr('仓库根目录');
+  const caption=old || tr(fileTypes[status]||status);
   const labels=scopes.map(k=>{
     const [glyph,label]=fileLocations[k];
     return `<span class="place" data-location="${k}" title="${tr(label)}">${icon(glyph,13)}<span>${tr(label)}</span></span>`;
@@ -26,12 +26,58 @@ function fileCard(f, index, selected) {
   return `<div class="file-entry"><button class="item file-card ${selected?'current':''}" data-act="file" data-index="${index}" data-status="${h(status)}"
       title="${h(title)}" aria-label="${h(title)}" aria-pressed="${selected}">
     <strong><em class="status">${h(status)}</em><span class="clip">${h(leaf(f.path))}</span>${counts}</strong>
-    <small class="item-meta">${old?icon('origin',13):''}<span class="clip">${h(location)}</span>
+    <small class="item-meta">${old?icon('origin',13):''}<span class="clip">${h(caption)}</span>
       <span class="places">${labels}</span></small></button>
     ${!S.demo?`<button class="file-more" data-index="${index}" aria-haspopup="menu" aria-expanded="false" title="${lang('File actions','文件操作')}" aria-label="${lang('File actions','文件操作')} · ${h(f.path)}">•••</button>`:''}</div>`;
 }
+function closedFileFolders() {
+  return S.folderFilter ? S.filteredClosedFolders : S.closedFolders;
+}
+function toggleFileFolder(button) {
+  const path=button.dataset.path, closed=closedFileFolders();
+  const collapse=button.getAttribute('aria-expanded')==='true';
+  if (collapse) closed.add(path);
+  else closed.delete(path);
+  button.setAttribute('aria-expanded',String(!collapse));
+  button.nextElementSibling.hidden=collapse;
+}
+function fileTree(rows,selected) {
+  const folder=()=>({folders:new Map(),files:[],count:0});
+  const root=folder(), closed=closedFileFolders();
+  // Insert sorted rows in order so a folder with a conflict stays near the top.
+  for (const row of rows) {
+    let parent=root;
+    for (const name of row.f.path.split('/').slice(0,-1)) {
+      if (!parent.folders.has(name)) parent.folders.set(name,folder());
+      parent=parent.folders.get(name);
+      parent.count++;
+    }
+    parent.files.push(row);
+  }
+  function render(parent,prefix,depth) {
+    let html='';
+    for (const [name,child] of parent.folders) {
+      const path=prefix+name, open=!closed.has(path);
+      const label=h(path+' · '+amount(child.count,'file','个文件'));
+      html+=`<button class="file-folder" data-act="folder" data-path="${h(path)}"
+        aria-expanded="${open}" title="${label}" aria-label="${label}">
+        ${icon('next',13)}${icon('folder',15)}<span class="clip">${h(name)}</span><em>${child.count}</em>
+      </button><div class="folder-contents" style="--indent:${Math.min(depth+1,4)*9}px" ${open?'':'hidden'}>
+        ${render(child,path+'/',depth+1)}
+      </div>`;
+    }
+    return html+parent.files.map(({f,i})=>fileCard(f,i,selected===f.path)).join('');
+  }
+  return render(root,'',0);
+}
 function fileList(q) {
   const {fileType:type,fileScope:scope,fileBySize:bySize}=S;
+  // Reveal search hits without losing the user's unfiltered folder layout.
+  const filterKey=q||type||scope ? JSON.stringify([q,type,scope]) : '';
+  if (S.folderFilter!==filterKey) {
+    S.filteredClosedFolders.clear();
+    S.folderFilter=filterKey;
+  }
   const order=Object.keys(fileTypes);
   const selected=S.scope?.path || S.index.get(S.selected)?.path;
   // Keep the original snapshot indices used by chooseFile after filtering and sorting.
@@ -47,7 +93,7 @@ function fileList(q) {
   const summary=`<span class="clip">${label}</span><span>· ${rows.length}</span>`;
   $('#fileTools').innerHTML=`${filter?`<button data-act="fileClear" title="${tr('清除筛选')} · ${label}">${summary}${icon('close',13)}</button>`:summary}
     <button data-act="fileSort" title="${tr(bySize?'按状态':'按改动量')}">${tr(bySize?'按改动量':'按状态')}${icon('sort',13)}</button>`;
-  $('#items').innerHTML=rows.map(({f,i})=>fileCard(f,i,selected===f.path)).join('') ||
+  $('#items').innerHTML=fileTree(rows,selected) ||
     `<div class="nothing">${tr(q||filter?'没有匹配结果':'暂无改动')}</div>`;
 }
 function fileFilterDialog() {

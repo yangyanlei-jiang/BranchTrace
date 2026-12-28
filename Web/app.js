@@ -2,8 +2,9 @@
 const send = (action, data={}) => window.webkit?.messageHandlers?.branchtrace?.postMessage({action, ...data});
 const S = {
   recent: [], plugins: [], data: null, graph: null, index: new Map(), files: new Map(),
-  changed: [], out: new Map(), incoming: new Map(), entries: [], mode:'entries',
+  changed: [], out: new Map(), incoming: new Map(), entries: [], mode:'files',
   fileType:'', fileScope:'', fileBySize:false,
+  closedFolders:new Set(), filteredClosedFolders:new Set(), folderFilter:'',
   active: null, selected: null, tab:'diff', wrap: true, demo: false, busy: false
 };
 function welcome() {
@@ -148,7 +149,13 @@ function display({data,demo,exampleNode},graph) {
   });
   S.warnings = [...new Set([...data.warnings,...graph.warnings])];
   S.noticeCount=S.warnings.length+(data.skipped||[]).length;
-  if (!preserve || data.focusPath) { S.active=null; S.mode='entries'; $('#search').value=''; }
+  if (!preserve || data.focusPath) {
+    S.active=null;
+    S.mode='files';
+    $('#search').value='';
+    S.closedFolders.clear();
+    S.filteredClosedFolders.clear();
+  }
   $('#home').hidden=true;
   $('#desk').hidden=false;
   busy();
@@ -158,7 +165,6 @@ function display({data,demo,exampleNode},graph) {
     : prior && graph.nodes.find(n=>n.path===prior.path && n.name===prior.name);
   if (data.focusPath) {
     if (S.files.get(data.focusPath)?.changed) {
-      S.mode='files';
       chooseFile(data.focusPath);
       $('#items .current')?.scrollIntoView({block:'nearest'});
       return;
@@ -290,8 +296,8 @@ function chooseRef(side) {
 function sidebar() {
   closeFileMenu();
   const byEntry=S.mode==='entries';
-  $('#modes').innerHTML = `<button data-act="entries" class="${byEntry?'on':''}">${tr('入口')} <em>${S.entries.length}</em></button>
-    <button data-act="files" class="${!byEntry?'on':''}">${tr('文件')} <em>${S.changed.length}</em></button>`;
+  $('#modes').innerHTML = `<button data-act="files" class="${!byEntry?'on':''}" aria-pressed="${!byEntry}">${tr('文件')} <em>${S.changed.length}</em></button>
+    <button data-act="entries" class="${byEntry?'on':''}" aria-pressed="${byEntry}">${tr('入口')} <em>${S.entries.length}</em></button>`;
   $('#fileFilter').hidden=$('#fileTools').hidden=byEntry;
   $('#search').placeholder=tr(byEntry?'搜索接口、函数、文件':'搜索文件或路径');
   $('#search').setAttribute('aria-label',$('#search').placeholder);
@@ -373,6 +379,7 @@ function action(act,el) {
     case 'warnings': analysisNotes(); break;
     case 'search': if(!$('#desk').hidden){ $('#search').focus(); $('#search').select(); } break;
     case 'entries': case 'files': S.mode=act; sidebar(); $('#items .current')?.scrollIntoView({block:'nearest'}); break;
+    case 'folder': toggleFileFolder(el); break;
     case 'fileFilter': fileFilterDialog(); break;
     case 'fileType': case 'fileScope': case 'fileClear': case 'fileSort': updateFileList(act,id); break;
     case 'full': setFull(!S.full); break;

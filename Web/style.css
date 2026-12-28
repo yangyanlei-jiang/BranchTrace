@@ -187,7 +187,16 @@ h4 { font-size:11px; color:var(--muted); font-weight:600; padding:13px 9px 5px; 
 [data-status="?"] .status { border:1px dashed #8a98a6; }
 [data-status="D"] strong .clip { text-decoration:line-through #bb6574aa; }
 .file-card { container-type:inline-size; position:relative; overflow:hidden; margin:0 0 4px; height:calc(23px + 2 * var(--list-size)); padding:0 9px; gap:2px; border-color:var(--edge); background:var(--wash); }
-.file-entry { position:relative; }
+.file-folder {
+  width:100%; min-width:0; gap:5px; padding:5px 6px 5px calc(2px + var(--indent,0px));
+  margin:2px 0; font-size:var(--list-size); font-weight:600; text-align:left;
+}
+.file-folder svg:first-child { color:var(--muted); }
+.file-folder[aria-expanded=true] svg:first-child { transform:rotate(90deg); }
+.file-folder svg:nth-child(2) { color:var(--accent); fill:var(--mint); }
+.file-folder em { margin-left:auto; color:var(--muted); font-size:11px; font-weight:500; font-variant-numeric:tabular-nums; }
+.file-folder:hover { background:#162f410c; }
+.file-entry { position:relative; margin-left:var(--indent,0px); }
 .file-entry:has(.file-more) .file-card { padding-right:37px; }
 .file-more { position:absolute; top:50%; right:6px; transform:translateY(-50%); padding:0; width:27px; height:23px; font-size:11px; letter-spacing:1px; color:#526575; border:1px solid transparent; border-radius:6px; }
 .file-more:hover,.file-more[aria-expanded=true] { color:var(--accent); border-color:#adcac5; background:#ffffffba; }
@@ -605,6 +614,7 @@ dialog::backdrop { background:#182e3e28; }
 [data-theme=macos] .search:focus-within { outline:3px solid #2683f55e; border-color:#248bff; }
 [data-theme=macos] #fileFilter.active { background:white; color:var(--accent); }
 [data-theme=macos] #items { padding-inline:7px; }
+[data-theme=macos] .file-folder svg:nth-child(2) { color:#1886ef; fill:#79c8ff47; }
 [data-theme=macos] .item { background:transparent; border-color:transparent; border-radius:9px; margin:2px 0; }
 [data-theme=macos] .item:hover { background:#1b22400b; }
 [data-theme=macos] .item.current { background:var(--selection); color:white; box-shadow:0 1px 3px #08569319; }

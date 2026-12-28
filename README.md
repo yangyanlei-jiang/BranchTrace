@@ -52,6 +52,8 @@ The file list and graph respect the current working tree’s `.gitignore` files,
 
 ### Read the graph
 
+The sidebar opens on **Files**. Folders start expanded and show the number of changed files inside. Click a folder to collapse or expand it. Searching reveals matching paths without changing your original layout. Switch to **Traces** to browse entry points.
+
 1. **Choose an endpoint.** The **Traces** list ranks endpoints by lines added and removed along each call graph. A crown marks the endpoint with the most changed lines. Press `⌘F` to find a route, function or file.
 2. **Follow a call.** Green borders mark changes and gray borders mark unchanged steps. Dashed lines can indicate file references. Click a node to see its diff or source. **Node diff** shows the diff hunks associated with that node. **File diff** shows all hunks in the file. Drag the canvas to pan and use the zoom controls to change the scale.
 3. **Check the remaining files.** Look under **Unlinked changes** for edits without an identified entry point. Open **Files** for the full list of changed files. Press `⌘R` to refresh or `⌘0` to return to the start screen.

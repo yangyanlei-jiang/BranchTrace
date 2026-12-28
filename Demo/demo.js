@@ -93,7 +93,6 @@ function startDemo({graph, ids, route, plugins}) {
     if (target) return panel(target);
     if (step !== undefined) {
       hideInspector();
-      S.mode = 'entries';
       $('#search').value = '';
       chooseEntry(route, ids[Number(step)]);
       panel('code');
