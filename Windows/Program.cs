@@ -32,7 +32,7 @@ internal sealed partial class MainWindow : Form
     Dictionary<string, string> preferences = new();
     string language = "en", engine = "";
     string? root, pending;
-    bool ready, workerBusy = true, reading;
+    bool ready, workerBusy = true, reading, codexBusy;
     FormWindowState previousState;
     Rectangle previousBounds;
     TaskCompletionSource? delivered;
@@ -196,6 +196,10 @@ internal sealed partial class MainWindow : Form
             message.TryGetProperty("value", out var value);
             switch (action)
             {
+                case "codex":
+                    var aiRequest = message.Clone();
+                    BeginInvoke(() => Codex(aiRequest));
+                    break;
                 case "workbench":
                     var copy = message.Clone();
                     BeginInvoke(() => Workbench(copy));
@@ -375,6 +379,40 @@ internal sealed partial class MainWindow : Form
         }
     }
 
+    async void Codex(JsonElement request)
+    {
+        if (!request.TryGetProperty("id", out var key) || !key.TryGetInt32(out var id)) return;
+        bool project = Field(request, "op") is "overview" or "explain" or "clear";
+        if (codexBusy || Updates.Installing || request.GetRawText().Length > 512 * 1024 ||
+            (project && (reading || root == null || !request.TryGetProperty("params", out var args) || Field(args, "root") != root)))
+        {
+            Emit("codex", new { id, error = "busy" });
+            return;
+        }
+        codexBusy = true;
+        try { await RunHelper(request, id, Path.GetTempPath(), "codex"); }
+        catch (Exception) { Emit("codex", new { id, error = "unavailable" }); }
+        finally { codexBusy = false; }
+    }
+
+    async Task RunHelper(JsonElement request, int id, string directory, string channel)
+    {
+        var info = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory,"Web","Native","BranchTraceGit.exe")) {
+            WorkingDirectory = directory, UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardInput = true, RedirectStandardOutput = true,
+            StandardInputEncoding = new UTF8Encoding(false), StandardOutputEncoding = Encoding.UTF8
+        };
+        if (channel == "codex") info.ArgumentList.Add("--codex");
+        using var process = Process.Start(info) ?? throw new InvalidOperationException();
+        var output = process.StandardOutput.ReadToEndAsync();
+        await process.StandardInput.WriteAsync(request.GetRawText());
+        process.StandardInput.Close();
+        await process.WaitForExitAsync();
+        using var json = JsonDocument.Parse(await output);
+        if (json.RootElement.TryGetProperty("data", out var data)) Emit(channel, new { id, data });
+        else Emit(channel, new { id, error = Field(json.RootElement,"error") });
+    }
+
     async void Workbench(JsonElement request)
     {
         if (!request.TryGetProperty("id", out var key) || !key.TryGetInt32(out var id)) return;
@@ -395,19 +433,7 @@ internal sealed partial class MainWindow : Form
                 return;
             }
             if (trustedRoot != root) throw new InvalidOperationException();
-            var info = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory,"Web","Native","BranchTraceGit.exe")) {
-                WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true,
-                RedirectStandardInput = true, RedirectStandardOutput = true,
-                StandardInputEncoding = new UTF8Encoding(false), StandardOutputEncoding = Encoding.UTF8
-            };
-            using var process = Process.Start(info) ?? throw new InvalidOperationException();
-            var output = process.StandardOutput.ReadToEndAsync();
-            await process.StandardInput.WriteAsync(request.GetRawText());
-            process.StandardInput.Close();
-            await process.WaitForExitAsync();
-            using var json = JsonDocument.Parse(await output);
-            if (json.RootElement.TryGetProperty("data", out var data)) Emit("workbench", new { id, data });
-            else Emit("workbench", new { id, error = Field(json.RootElement,"error") });
+            await RunHelper(request, id, root, "workbench");
         }
         catch (Exception) { Emit("workbench", new { id, error = "Git workbench failed. Refresh before retrying." }); }
         finally { gitBusy = false; if (!IsDisposed) OpenPending(); }

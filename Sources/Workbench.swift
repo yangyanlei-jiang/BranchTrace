@@ -1,11 +1,12 @@
 import Foundation
 
 enum Workbench {
-    static func run(_ request: Data, in directory: URL) -> [String: Any] {
-        let failure = ["error": "Git workbench failed. Refresh before retrying."]
+    static func run(_ request: Data, in directory: URL, codex: Bool = false) -> [String: Any] {
+        let failure = ["error": codex ? "unavailable" : "Git workbench failed. Refresh before retrying."]
         let task = Process()
         task.currentDirectoryURL = directory
         task.executableURL = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/BranchTraceGit")
+        if codex { task.arguments = ["--codex"] }
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"
         task.environment = env

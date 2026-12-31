@@ -589,7 +589,31 @@
     for (const node of roots) if (node.kind === 'file') visit(node);
     // Prefer callers in the unreached components (cycles have no ordinary root).
     for (let i = nodes.length - 1; i >= 0; i--) visit(nodes[i]);
-    return { nodes, edges, entries, warnings: [...warnings] };
+    // Keep a small structural sample before discarding the unchanged graph.
+    // A clean branch should still have a useful project overview.
+    const sample = [];
+    const symbol = n => ({path:n.path, name:n.name, owner:n.owner, route:n.route, kind:n.kind});
+    function collect(list, count) {
+      const stride = Math.max(1, list.length / count);
+      for (let i=0; i<count && i*stride<list.length; i++) {
+        const n = list[Math.floor(i*stride)];
+        const calls = [];
+        for (const to of forward.get(n)?.keys() || []) {
+          if (to.kind === 'constant') continue;
+          calls.push(symbol(to));
+          if (calls.length === 4) break;
+        }
+        sample.push({entry:symbol(n), calls});
+      }
+    }
+    collect(endpoints, 20);
+    const methods = [];
+    for (const file of project.paths.values()) {
+      const method = file.symbols.find(n => !n.route && n.kind !== 'constant' && forward.has(n));
+      if (method) methods.push(method);
+    }
+    collect(methods, 32-sample.length);
+    return { nodes, edges, entries, sample, warnings: [...warnings] };
   }
 
   function sourceFile(path, plugin) {

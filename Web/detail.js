@@ -14,10 +14,10 @@ function highlight(code) {
   }
   return out+h(code.slice(pos));
 }
-function row(num,sign,content,cls='',target=num,old) {
+function row(num,sign,content,cls='',target=num,old,block) {
   const gutter=old===undefined ? `<span class="num">${num}</span>` :
     `<span class="num old-line">${old}</span><span class="num new-line">${cls==='del'?'':num}</span>`;
-  return `<div data-line="${num}" data-target="${target}" class="code-row ${cls}">${gutter}<span class="sign">${sign}</span><code>${highlight(content)}</code></div>`;
+  return `<div data-line="${num}" data-target="${target}" data-diff-block="${block??''}" class="code-row ${cls}">${gutter}<span class="sign">${sign}</span><code>${highlight(content)}</code></div>`;
 }
 let pendingCodeLink;
 // Give a second click on a linked method time to select the source location.
@@ -30,7 +30,7 @@ document.addEventListener('click',e=>{
 },true);
 document.addEventListener('dblclick',e=>{
   const row=e.target.closest('#detail .code-row[data-target]');
-  if (!row || !row.dataset.target || S.busy) return;
+  if (e.target.closest('.ai-inline') || !row || !row.dataset.target || S.busy) return;
   clearTimeout(pendingCodeLink);
   const node=S.index.get(S.selected), file=node && S.files.get(node.path);
   if (S.demo || !file || file.status==='D') return toast(tr('当前工作区没有可定位的文件。'));
@@ -61,7 +61,12 @@ function patchRows(file,n,all,block=null) {
     items.push(()=>{
       const label=lang('Hunk '+number+' · '+(end>start?'Lines ':'Line ')+range,'块 '+number+' · 行 '+range);
       const tools=lines.length<=500 ? DeskGit.hunkTools(file,index,block) : '';
-      return `<div class="hunk" data-section="${index}" title="${h('@@ '+heading)}"><span>${label}</span>${tools}</div>`;
+      // Keep the full block across display pages. For a new/deleted file the
+      // node tab deliberately shows only the selected declaration.
+      const patch=scope
+        ? '@@ '+(file.status==='D'?`-${start},${end-start+1} +0,0`:`-0,0 +${start},${end-start+1}`)+' @@\n'+lines.slice(start-1,end).join('\n')
+        : '@@ '+section;
+      return `<div class="hunk" data-section="${index}" title="${h('@@ '+heading)}">${S.demo?`<span>${label}</span>`:CodexAI.hunk(number-1,label,patch)}${tools}</div>`;
     });
     for (const line of lines) {
       if (!line) continue;
@@ -72,7 +77,7 @@ function patchRows(file,n,all,block=null) {
       if (mark!=='+' && mark!=='\\') before++;
       if (mark!=='-' && mark!=='\\') after++;
       if (scope && (num<n.line || num>n.endLine)) continue;
-      items.push(()=>row(num,mark==='-'?'−':h(mark),line.slice(1),mark==='+'?'add':mark==='-'?'del':'',target,old));
+      items.push(()=>row(num,mark==='-'?'−':h(mark),line.slice(1),mark==='+'?'add':mark==='-'?'del':'',target,old,number-1));
     }
   });
   if (!items.length) {
@@ -82,8 +87,13 @@ function patchRows(file,n,all,block=null) {
 }
 let page=0;
 function detail(offset=0) {
+  CodexAI.resetHunks();
   const n=S.index.get(S.selected);
-  if(!n){$('#detail').innerHTML=`<div class="nothing">${tr('选择节点查看代码')}</div>`;return;}
+  if (!n) {
+    $('#detail').innerHTML=`<div class="nothing">${tr('选择节点查看代码')}</div>`;
+    CodexAI.detail();
+    return;
+  }
   const f=S.files.get(n.path);
   const all=S.tab==='file',source=S.tab==='source',fn=n.kind!=='file';
   const lines=f.content?.split(/\r?\n/) || [];
@@ -110,6 +120,7 @@ function detail(offset=0) {
       <div class="detail-title"><h2>${tr('代码详情')}</h2>
        ${callers?`<button data-act="callers" class="caller-button">${icon('branch',13)}${incomingCount(n,callers)}</button>`:''}
        <span class="spacer"></span>
+       ${S.demo||!f.changed?'':CodexAI.button()}
        ${S.full?actionButton('drawer','close',tr('收起代码')):''}${actionButton('copy','copy',tr('复制文件路径和行号'))}${!S.demo&&f.status!=='D'?actionButton('reveal','folder',tr('在访达中显示')):''}</div>
       <div class="detail-name">${icon(all?'file':glyph(n),18)}<strong class="clip" title="${h(label)}">${h(label)}</strong>
       <span class="spacer"></span>${(all?f:n).changed ? stats(all?f:n) : `<small>${tr('未改动')}</small>`}</div>
@@ -137,5 +148,9 @@ function detail(offset=0) {
     }).join('')}</div>`:''}`;
   markSource();
   linkCalls(n);
-  DeskGit.show(f);
+  const area=$('#detail .codearea');
+  DeskGit.show(f).then(()=>{
+    if (area.isConnected && $('#detail .tabs').hidden) CodexAI.detail(true);
+  });
+  CodexAI.detail();
 }

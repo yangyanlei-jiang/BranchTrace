@@ -233,6 +233,7 @@ const DeskGit = (() => {
    if(i<2){grid.push('0');handles[i].style.order=2*i+1}
   });
   panes.style.setProperty('--git-columns',grid.join(' '));
+  $('#desk').classList.toggle('code-first',layout.order.indexOf('#detail')<layout.order.indexOf('#canvas'));
   $('#gitbar').style.order=layout.bottom?1:0;
   $('#status').style.order=2;
   $('#stagebox').style.order=layout.top?-1:0;
@@ -265,10 +266,21 @@ const DeskGit = (() => {
    el.ondrop=e=>{e.preventDefault();if(start>=0)swap(start,+el.dataset.pane)};
   });
  }
- function swap(i,j){
-  for(const a of [layout.order,layout.widths])[a[i],a[j]]=[a[j],a[i]];
-  applyLayout();layoutPanel();
+ function paneOrder(){return layout.order.join(',')}
+ function restoreOrder(saved){
+  const order=saved?.split(',');
+  if(order?.slice().sort().join()!==layout.order.slice().sort().join())return;
+  layout.widths=order.map(s=>layout.widths[layout.order.indexOf(s)]);
+  layout.order=order;
+  applyLayout();
  }
+ function swap(i,j,showDialog=true){
+  for(const a of [layout.order,layout.widths])[a[i],a[j]]=[a[j],a[i]];
+  applyLayout();
+  Settings.save();
+  if(showDialog)layoutPanel();
+ }
+ function swapPanes(){swap(layout.order.indexOf('#canvas'),layout.order.indexOf('#detail'),false)}
  async function write(op,args){
   const result=await call(op,args);
   $('#modal').close();undo=result.undo;scope='';
@@ -357,5 +369,6 @@ const DeskGit = (() => {
   try{await handle(button.dataset.git)}catch(err){fail(err)}
   finally{busy=false;button.disabled=false;document.body.classList.remove('gitbusy')}
  });
- return {mount,home,receive,controls,show,hunkTools};
+ function showFileDiff(){diffMode=false;S.tab='file';detail();}
+ return {mount,home,receive,controls,show,showFileDiff,hunkTools,paneOrder,restoreOrder,swapPanes};
 })();

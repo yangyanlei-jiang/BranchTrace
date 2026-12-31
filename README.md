@@ -3,7 +3,7 @@
 <p align="center">
   <strong>Review a Git diff one API endpoint at a time.</strong><br>
   Follow calls to see which methods a teammate or an AI coding assistant changed.<br>
-  BranchTrace runs locally without switching branches or uploading source code.
+  BranchTrace compares branches locally. Sharing project context with Codex is optional.
 </p>
 
 <p align="center">
@@ -34,6 +34,21 @@ Drop a trusted project folder or file onto BranchTrace, or press `⌘O`. BranchT
 By default, BranchTrace reopens the most recent available repository. An explicitly opened file or folder takes priority. If no recent repository is available, the start screen lets you choose one.
 
 Click the gear in the toolbar or press `⌘,` on macOS or `Ctrl+,` on Windows to open **Settings**. **General** controls language, reopening projects and update checks. In **Appearance**, choose **Classic** (default) or **macOS**. Both are available on each platform and share your fonts and diff colors. **Fonts** and **Diff** preview code fonts, line spacing, wrapping, tab width, line numbers, syntax highlighting and colors. Changes apply immediately and stay on this device. **Restore page defaults** resets only the current page. **Tools** opens the IDE picker and plugin list.
+
+### Ask Codex about a change
+
+Open **Settings → Subscription** and choose a connection. Each mode remembers its own model selection.
+
+- **ChatGPT subscription**. Sign in to a recent [Codex CLI](https://developers.openai.com/codex/cli/) with ChatGPT and choose **Connect Codex**. The settings show remaining limits and reset times. Automatic project overviews are on by default for ChatGPT. Turn them off before connecting if you prefer manual control.
+- **OpenAI API key**. Choose **Bind API key**, enter your key and click **Verify & bind**. BranchTrace checks the model list and saves the key in macOS Keychain or Windows Credential Manager. API mode uses the [Responses API](https://developers.openai.com/api/docs/guides/text/) with separate billing and works without the CLI. Binding turns off automatic overviews. Disconnect to remove the stored key before reconnecting with ChatGPT.
+
+Automatic overviews send a sample of relative paths, directory and extension counts, symbols and calls to OpenAI for the current project and each project you open later. They exclude source bodies. BranchTrace stores summaries as plain text on this device per account, repository and language. Generate or refresh them manually under **Subscription → Project overview**. Disconnecting clears local summaries and keeps the CLI signed in.
+
+1. Click **Codex** in Code details to explain the file diff or **Why?** for one hunk. Select code first and click **Why?** on its hunk to share only the selection, diff signs, relative path and hunk number.
+2. Click **Line by line** to see explanations to the right of the corresponding code. **Back to answer** restores the conversation and your draft. The explanation skips common declarations, comments, blank lines and standalone delimiters. Deleted lines use their original numbers. Even if the summary uses excerpts, this checks the entire scope in batches of up to 32 lines. Choose **Stop after batch** or close the panel to stop subsequent requests. Requests already sent can still incur charges.
+3. Press Enter for a follow-up or Shift+Enter for a new line. Follow-ups include the original context and up to four recent turns. Expand **Request data** to inspect them. Drag the title bar to move a reply, double-click to reset or disable dragging in Subscription. Click ⇄ in the graph header to swap the graph and code panels.
+
+Use Codex only with projects you can share. File and hunk explanations may include source, related calls and the project summary. Automatic masking can miss sensitive data. Generations use subscription limits or incur API charges. Conversations stay in memory for the current snapshot.
 
 ### Choose what to compare
 

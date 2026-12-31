@@ -10,6 +10,7 @@ const S = {
 function welcome() {
   closeFileMenu();
   DeskGit.home();
+  CodexAI.leave();
   $('#desk').hidden = true;
   $('#home').hidden = false;
   $('#home').innerHTML = `
@@ -214,6 +215,7 @@ function toolbar() {
     ${S.noticeCount ? `<button class="warning" data-act="warnings">${icon('warn',14)}${amount(S.noticeCount,"note","条提示")}</button>` : ''}
     <span class="spacer"></span><span title="${tr('共同祖先 → 左侧提交')} · ${h(source)}" class="hash">${h(d.mergeBase || tr('空目录'))} → ${h(d.head || tr('未提交'))}</span><span>${icon('lock',12)}${tr('本地只读')}</span>`;
   DeskGit.mount();
+  CodexAI.visit();
 }
 function closeProjects(restoreFocus=false) {
   const menu = $('#projects');
@@ -382,6 +384,7 @@ function action(act,el) {
     case 'folder': toggleFileFolder(el); break;
     case 'fileFilter': fileFilterDialog(); break;
     case 'fileType': case 'fileScope': case 'fileClear': case 'fileSort': updateFileList(act,id); break;
+    case 'swapPanes': DeskGit.swapPanes(); break;
     case 'full': setFull(!S.full); break;
     case 'drawer': toggleDrawer(); break;
     case 'entry':
@@ -445,6 +448,7 @@ let transfer;
 window.hostEvent=(event,payload)=>{
   switch(event) {
     case 'copyResult': toast(tr(payload?'路径复制成功':'复制失败，请重试'));break;
+    case 'codex': CodexAI.receive(payload); break;
     case 'workbench': DeskGit.receive(payload);break;
     case 'update': Updater.receive(payload);break;
     case 'init':
@@ -453,6 +457,7 @@ window.hostEvent=(event,payload)=>{
       S.version=payload.version;
       S.recent=payload.recent;
       Settings.load(payload.preferences);
+      CodexAI.init();
       localize(payload.opening);
       startEngine(payload.engine);
       if (payload.preferences?.updates!=='off') Updater.check();

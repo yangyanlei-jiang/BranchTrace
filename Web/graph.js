@@ -60,6 +60,7 @@ function graphChrome() {
   $('#graphhead').innerHTML = `<h2>${tr('调用链路')}</h2><span class="clip" title="${summary}">${summary}</span>
     <span class="spacer"></span>${visible<total?`<span class="warn">${visible} / ${total}</span>`:''}
     ${S.full?languageButton()+actionButton('drawer','panel',tr(S.drawer?'收起代码':'查看代码')):''}
+    ${!S.full||S.drawer?actionButton('swapPanes','swap',lang('Swap call graph and code details','交换调用链路和代码详情的位置')):''}
     ${actionButton('full',S.full?'shrink':'expand',tr(S.full?'退出全屏':'全屏'))}`;
   $('#legend').innerHTML=`<i></i>${tr('有改动')} <i></i>${tr('未改动')}`;
   const offerSwap = S.data.baseAhead;

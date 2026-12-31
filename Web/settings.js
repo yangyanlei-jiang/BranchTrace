@@ -9,9 +9,9 @@ const Settings = (() => {
     listSize:['12','11','13','14','15','16'], tabs:['4','2','8']
   };
   const colors = {addText:'#006143',addBg:'#e6f9f0',delText:'#ac301c',delBg:'#ffefeb'};
-  const defaults = {...colors, numbers:'on', wrap:'on', syntax:'on', reopen:'on', updates:'on'};
+  const defaults = {...colors, numbers:'on', wrap:'on', syntax:'on', reopen:'on', updates:'on', moveReply:'on'};
   for (const [key, values] of Object.entries(choices)) defaults[key]=values[0];
-  let prefs = {...defaults}, section='general';
+  let prefs = {...defaults}, section='general', model='', apiModel='';
   const density = matchMedia('(min-resolution: 2dppx)');
   const title = () => lang('Settings','设置');
   const button = () => actionButton('settings','settings',title()+'  '+shortcut('⌘,'));
@@ -35,6 +35,10 @@ const Settings = (() => {
       if (key in colors ? /^#[0-9a-f]{6}$/i.test(value) : (choices[key] || ['on','off']).includes(value))
         prefs[key]=value;
     }
+    const validModel=value=>typeof value==='string' && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/.test(value)?value:'';
+    model=validModel(saved?.codexModel);
+    apiModel=validModel(saved?.apiModel);
+    DeskGit.restoreOrder(saved?.paneOrder);
     apply();
   }
 
@@ -49,6 +53,7 @@ const Settings = (() => {
     for (const key of Object.keys(colors)) style.setProperty('--'+key,prefs[key]);
     root.classList.toggle('no-numbers',prefs.numbers==='off');
     root.classList.toggle('plain-code',prefs.syntax==='off');
+    CodexAI.setMovable(prefs.moveReply==='on');
     S.wrap=prefs.wrap==='on';
     $('#detail .codearea')?.classList.toggle('wrapped',S.wrap);
     $('#detail [data-act="wrap"]')?.classList.toggle('on',S.wrap);
@@ -60,7 +65,7 @@ const Settings = (() => {
   }
   function save() {
     apply();
-    send('preferences',{value:{...prefs}});
+    send('preferences',{value:{...prefs,codexModel:model,apiModel,paneOrder:DeskGit.paneOrder()}});
   }
   function toggleWrap() {
     prefs.wrap=S.wrap?'off':'on';
@@ -145,7 +150,8 @@ const Settings = (() => {
       ['appearance','panel',lang('Appearance','外观'),appearance],
       ['fonts','font',lang('Fonts','字体'),fonts],
       ['diff','layers',lang('Diff','差异'),diff],
-      ['tools','plug',lang('Tools','工具'),tools]
+      ['tools','plug',lang('Tools','工具'),tools],
+      ['subscription','sparkle',lang('Subscription','订阅'),CodexAI.settings]
     ];
     const current=sections.find(([key])=>key===section);
     const panel=$('#settings');
@@ -156,11 +162,19 @@ const Settings = (() => {
         <span class="spacer"></span><button class="primary" data-act="close">${lang('Done','完成')}</button></footer>`;
     apply();
   }
-  function open() {
+  function open(pane) {
+    if (pane==='subscription') section=pane;
     closeFileMenu();
     dialog(title(),'<div id="settings"></div>');
     const panel=$('#settings');
-    $('#modal').addEventListener('close',()=>panel.remove(),{once:true});
+    // A close event from an earlier dialog may still be queued.
+    const modal=$('#modal');
+    function cleanup() {
+      if (modal.open && panel.isConnected) return;
+      modal.removeEventListener('close',cleanup);
+      panel.remove();
+    }
+    modal.addEventListener('close',cleanup);
     panel.onclick=e=>{
       const tab=e.target.closest('[data-pane]');
       if (tab) {
@@ -198,5 +212,6 @@ const Settings = (() => {
     draw();
     panel.querySelector('[aria-pressed=true]').focus();
   }
-  return {button,load,open,toggleWrap};
+  return {button,load,open,toggleWrap,save,check,get model(){return model},get apiModel(){return apiModel},
+    setModel(value,api){if(api) apiModel=value; else model=value; save()}};
 })();

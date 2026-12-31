@@ -5,11 +5,13 @@ const h = escapeText;
 const leaf = path => path.split('/').pop();
 const dir = path => path.slice(0, path.lastIndexOf('/') + 1);
 const icons = {
+  sparkle:'M10 3c0 6-2 8-8 8 6 0 8 2 8 9 0-7 2-9 8-9-6 0-8-2-8-8ZM19 2v6m-3-3h6m-3 11v5m-2.5-2.5h5',
   settings:'M10 2h4l.6 2.1 1.9.8 2-1.1 2.7 2.7-1.1 2 .8 1.9L23 11v2l-2.1.6-.8 1.9 1.1 2-2.7 2.7-2-1.1-1.9.8L14 22h-4l-.6-2.1-1.9-.8-2 1.1-2.7-2.7 1.1-2-.8-1.9L1 13v-2l2.1-.6.8-1.9-1.1-2 2.7-2.7 2 1.1 1.9-.8zM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0',
   font:'M3 6V4h14v2M10 4v16M6 20h8M15 12v-2h7v2M18.5 10v10M16 20h5',
   up:'M12 16V3m-6 6 6-6 6 6M4 15v5h16v-5',
   crown:'M3 6l5 4 4-7 4 7 5-4-2 11H5zM6 20h12',
   swap:'M3 8h17l-4-4M21 16H4l4 4',
+  send:'M12 20V4m-7 7 7-7 7 7',
   globe:'M22 12A10 10 0 1 1 2 12a10 10 0 1 1 20 0M2 12h20M12 2c6 5 6 15 0 20M12 2c-6 5-6 15 0 20',
   expand:'M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6M4 4l6 6m4 4 6 6',
   shrink:'M9 3v6H3m12-6v6h6m-6 12v-6h6M3 15h6v6M4 4l5 5m6 6 5 5',

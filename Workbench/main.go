@@ -1,6 +1,6 @@
 // A single operation per process. The host chooses the working directory,
 // passes JSON over stdin, and never takes an executable or a shell command
-// from a web view. Only enabled for repositories the user explicitly trusts.
+// from a web view. Git writes require trust. Codex runs separately outside the repository.
 package main
 
 import (
@@ -44,6 +44,13 @@ func main() {
 	output := M{}
 	if err := json.NewDecoder(io.LimitReader(os.Stdin, 16<<20)).Decode(&input); err != nil {
 		output["error"] = "Invalid request."
+	} else if len(os.Args) == 2 && os.Args[1] == "--codex" {
+		data, err := codexRequest(input.Op, input.Params)
+		if err != nil {
+			output["error"] = err.Error()
+		} else {
+			output["data"] = data
+		}
 	} else if data, err := run(input.Op, input.Params); err != nil {
 		output["error"] = err.Error()
 	} else {

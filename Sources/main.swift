@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     private var installation: Task<Void, Never>?
     private var canCancelUpdate = false
     private var gitBusy = false
+    private var codexBusy = false
     private var gitEnabled = false
     private var trustedRoot: URL?
     private var canLoad: Bool { installation == nil && !gitBusy && !workerBusy && reading == nil && !sourceExtensions.isEmpty }
@@ -206,8 +207,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         panel.allowsMultipleSelection = false
         panel.canCreateDirectories = false
         panel.directoryURL = root
-        panel.message = text("Choose a trusted Git repository or any file or folder inside it. Code stays on this Mac.",
-                             "请选择可信的本地 Git 仓库或其中的文件、文件夹。代码仅在本机分析。")
+        panel.message = text("Choose a trusted Git repository or any file or folder inside it. Git analysis runs locally. Optional Codex requests go to OpenAI.",
+                             "请选择可信的本地 Git 仓库或其中的文件、文件夹。Git 分析在本机完成，可选的 Codex 请求会发送至 OpenAI。")
         panel.prompt = text("Open Repository", "关联仓库")
         panel.beginSheetModal(for: window) { [weak self] response in
             if response == .OK, let url = panel.url { self?.openProject(url) }
@@ -338,6 +339,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
               web.url?.standardizedFileURL.path == index.standardizedFileURL.path,
               let body = message.body as? [String: Any], let action = body["action"] as? String else { return }
         switch action {
+        case "codex":
+            guard let id = body["id"] as? Int, let op = body["op"] as? String,
+                  let params = body["params"] as? [String: Any] else { return }
+            let project = ["overview", "explain", "clear"].contains(op)
+            guard !codexBusy, installation == nil,
+                  !project || (root != nil && params["root"] as? String == root?.path && reading == nil),
+                  let data = try? JSONSerialization.data(withJSONObject: body), data.count < 512 * 1024 else {
+                emit("codex", ["id": id, "error": "busy"])
+                return
+            }
+            codexBusy = true
+            DispatchQueue.global(qos: .utility).async {
+                let response = Workbench.run(data, in: FileManager.default.temporaryDirectory, codex: true)
+                DispatchQueue.main.async {
+                    self.codexBusy = false
+                    self.emit("codex", response.merging(["id": id]) { _, id in id })
+                }
+            }
         case "workbench":
             guard let id = body["id"] as? Int else { return }
             guard let dir = root, body["root"] as? String == dir.path, installation == nil, !gitBusy, reading == nil, gitEnabled,
