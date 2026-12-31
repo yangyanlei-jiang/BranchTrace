@@ -704,7 +704,7 @@ const CodexAI = (() => {
       e.preventDefault();
       const box=$('#codex-reply');
       drag={box,preview,id:e.pointerId,rect:box.getBoundingClientRect(),x:e.clientX,y:e.clientY};
-    } else if (!preview.showLines && !preview.point && preview.hunk==null && !e.target.closest('#codex-reply,.ai-trigger,dialog,#graphhead,#split,#split2,#codeMenu,[data-act=codeFull],[data-act=links]')) {
+    } else if (!preview.showLines && !preview.point && preview.hunk==null && !e.target.closest('#codex-reply,.ai-trigger,dialog,#graphhead,#split,#split2,#codeMenu,[data-act=codeFull],[data-act=links],[data-act=codeFiles],.code-zoom')) {
       preview=null;
       draw();
     }

@@ -97,12 +97,11 @@ function watchPicker(node,f) {
   const options=group(lang('Constants','常量'),constants.map((c,i)=>
     `<option value="constant:${i}" data-constant="${i}" ${c.status==='deleted'?'disabled':''}>${h(c.name)} · L${c.line}</option>`))+
     group(lang('Variables','变量'),variables.map(v=>`<option value="${h(v.name)}">${h(v.name)} · L${v.line}</option>`));
-  return `<div class="watch-tools">
+  return `
     ${direct?`<button class="track-constant" data-act="track" data-constant="0" ${constants[0].status==='deleted'?'disabled':''}>${icon('plus',14)}${tr('追踪常量')}</button>`:
     options?`<label>${icon('plus',14)}<select id="addWatch" aria-label="${prompt}">
     <option value="">${prompt}</option>${options}</select></label>`:''}
-    <span class="spacer"></span>
-    ${watches.length?`<button data-act="watches" class="${S.watchOpen?'show':''}">${watches.slice(0,5).map(w=>dot(w.color)).join('')} ${lang('Watch','追踪')} (${watches.length}) ${icon('down',12)}</button>`:''}</div>`;
+    ${watches.length?`<button data-act="watches" class="${S.watchOpen?'show':''}">${watches.slice(0,5).map(w=>dot(w.color)).join('')} ${lang('Watch','追踪')} (${watches.length}) ${icon('down',12)}</button>`:''}`;
 }
 const dot=color=>`<i class="watch-dot" style="--v:${color}"></i>`;
 

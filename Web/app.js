@@ -298,8 +298,10 @@ function chooseRef(side) {
 }
 function sidebar() {
   closeFileMenu();
-  const byEntry=S.mode==='entries';
-  $('#modes').innerHTML = `<button data-act="files" class="${!byEntry?'on':''}" aria-pressed="${!byEntry}">${tr('文件')} <em>${S.changed.length}</em></button>
+  const byEntry=!S.codeFull && S.mode==='entries';
+  $('#modes').innerHTML = S.codeFull
+    ? `${icon('folder',15)}<strong>${tr('变更文件')}</strong><em>${S.changed.length}</em><span class="spacer"></span>${actionButton('codeFiles','close',lang('Hide changed files','隐藏变更文件'))}`
+    : `<button data-act="files" class="${!byEntry?'on':''}" aria-pressed="${!byEntry}">${tr('文件')} <em>${S.changed.length}</em></button>
     <button data-act="entries" class="${byEntry?'on':''}" aria-pressed="${byEntry}">${tr('入口')} <em>${S.entries.length}</em></button>`;
   $('#fileFilter').hidden=$('#fileTools').hidden=byEntry;
   $('#search').placeholder=tr(byEntry?'搜索接口、函数、文件':'搜索文件或路径');
@@ -380,7 +382,7 @@ function action(act,el) {
       break;
     case 'ref': refresh({[el.dataset.side]:S.data.refs[i]}); break;
     case 'warnings': analysisNotes(); break;
-    case 'search': if(!$('#desk').hidden){ $('#search').focus(); $('#search').select(); } break;
+    case 'search': if(!$('#desk').hidden){ if(S.codeFull) setCodeFiles(true); $('#search').focus(); $('#search').select(); } break;
     case 'entries': case 'files': S.mode=act; sidebar(); $('#items .current')?.scrollIntoView({block:'nearest'}); break;
     case 'folder': toggleFileFolder(el); break;
     case 'fileFilter': fileFilterDialog(); break;
@@ -388,7 +390,11 @@ function action(act,el) {
     case 'swapPanes': DeskGit.swapPanes(); break;
     case 'links': toggleLinks(); break;
     case 'codeFull': setCodeFull(!S.codeFull); break;
-    case 'full': setFull(!S.full); break;
+    case 'codeFiles': setCodeFiles($('#desk').classList.contains('code-files-hidden')); break;
+    case 'codePlus': zoomCode(codeZoom+10); break;
+    case 'codeMinus': zoomCode(codeZoom-10); break;
+    case 'codeReset': zoomCode(100); break;
+    case 'full': if (S.codeFull) setCodeFull(false); else setFull(!S.full); break;
     case 'drawer': toggleDrawer(); break;
     case 'entry':
       if (S.index.get(id)?.kind==='file' && !S.out.has(id)) chooseFile(S.index.get(id).path);
@@ -400,6 +406,7 @@ function action(act,el) {
       break;
     case 'file': {
       chooseFile(S.changed[i].path);
+      if (S.codeFull && innerWidth<=680) setCodeFiles(false);
       break;
     }
     case 'unwatch': case 'watch': case 'watches': case 'step': watchAction(act,i); break;

@@ -35,10 +35,32 @@ function codeFullButton() {
   return actionButton('codeFull',S.codeFull?'shrink':'expand',S.codeFull?
     lang('Exit full-screen code','退出代码全屏'):lang('Full-screen code','代码全屏'));
 }
+function setCodeFiles(show) {
+  $('#desk').classList.toggle('code-files-hidden',!show);
+  const button=$('#detail [data-act="codeFiles"]');
+  if (!button) return;
+  button.title=show?lang('Hide changed files','隐藏变更文件'):lang('Show changed files','显示变更文件');
+  button.setAttribute('aria-label',button.title);
+  button.setAttribute('aria-expanded',String(show));
+}
+let entrySearch='', codeFullSelection;
 function setCodeFull(value,notify=true) {
   if (value===S.codeFull || (value && !$('#detail .codearea'))) return;
+  if (value) codeFullSelection=S.selected;
+  if (S.mode==='entries') {
+    if (value) entrySearch=$('#search').value;
+    $('#search').value=value?'':entrySearch;
+  }
   S.codeFull=value;
   $('#desk').classList.toggle('code-full',value);
+  setCodeFiles(!value || innerWidth>680);
+  sidebar();
+  $('#items .current')?.scrollIntoView({block:'nearest'});
+  if (!value && S.active) {
+    fitGraphLabels('[data-limit]');
+    if (camera.auto) fitGraph();
+    if (S.selected!==codeFullSelection) focusNode();
+  }
   const button=$('#detail [data-act="codeFull"]');
   if (button) {
     const focused=document.activeElement===button;
@@ -49,9 +71,72 @@ function setCodeFull(value,notify=true) {
   if (notify && !S.full) send('fullscreen',{value});
 }
 
+const minCodeZoom=75, maxCodeZoom=250;
+let codeZoom=100;
+try {
+  const saved=Number(localStorage.getItem('branchtrace-code-zoom'));
+  if (Number.isInteger(saved) && saved>=minCodeZoom && saved<=maxCodeZoom) codeZoom=saved;
+} catch {}
+function codeZoomControls() {
+  const minus=lang('Zoom out code','缩小代码')+' · '+shortcut('⌘-');
+  const plus=lang('Zoom in code','放大代码')+' · '+shortcut('⌘+');
+  const reset=lang('Reset code zoom','重置代码缩放');
+  return `<div class="code-zoom" role="group" aria-label="${lang('Code zoom','代码缩放')}">
+    <button data-act="codeMinus" title="${minus}" aria-label="${minus}">${icon('minus',13)}</button>
+    <button data-act="codeReset" title="${reset}" aria-label="${reset}"></button>
+    <button data-act="codePlus" title="${plus}" aria-label="${plus}">${icon('plus',13)}</button>
+  </div>`;
+}
+function renderCodeZoom() {
+  $('#detail').style.setProperty('--code-scale',codeZoom/100);
+  $('[data-act=codeReset]').textContent=codeZoom+'%';
+  $('[data-act=codeMinus]').disabled=codeZoom<=minCodeZoom;
+  $('[data-act=codePlus]').disabled=codeZoom>=maxCodeZoom;
+}
+function zoomCode(value,y) {
+  const area=$('#detail .codearea');
+  const next=Math.max(minCodeZoom,Math.min(maxCodeZoom,Math.round(value)));
+  if (!area?.clientWidth || !Number.isFinite(next) || next===codeZoom) return;
+  // Keep the same row under the pointer even when long lines rewrap.
+  const rect=area.getBoundingClientRect();
+  const row=document.elementFromPoint(rect.left+8,y??rect.top+rect.height/3)?.closest('.code-row,.hunk');
+  const top=row?.getBoundingClientRect().top;
+  codeZoom=next;
+  renderCodeZoom();
+  if (row && area.contains(row)) area.scrollTop+=row.getBoundingClientRect().top-top;
+  try { localStorage.setItem('branchtrace-code-zoom',String(codeZoom)); } catch {}
+}
+document.addEventListener('keydown',e=>{
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.defaultPrevented || e.isComposing ||
+      e.target.closest?.('input,textarea,select,[contenteditable]') || $('dialog[open]') ||
+      !$('#detail .codearea')?.clientWidth || !['+','=','-'].includes(e.key)) return;
+  e.preventDefault();
+  zoomCode(codeZoom+(e.key==='-'?-10:10));
+});
+let pinchZoom;
+$('#detail').addEventListener('wheel',e=>{
+  if (!(e.ctrlKey || e.metaKey) || !e.target.closest('.codearea') || e.target.closest('#codex-reply')) return;
+  e.preventDefault();
+  if (pinchZoom || !e.deltaY) return;
+  const step=Math.max(1,Math.abs(e.deltaY)*(e.deltaMode?4:0.2));
+  zoomCode(codeZoom-Math.sign(e.deltaY)*step,e.clientY);
+},{passive:false});
+$('#detail').addEventListener('gesturestart',e=>{
+  if (!e.target.closest('.codearea') || e.target.closest('#codex-reply')) return;
+  e.preventDefault();
+  pinchZoom=codeZoom;
+});
+$('#detail').addEventListener('gesturechange',e=>{
+  if (!pinchZoom) return;
+  e.preventDefault();
+  zoomCode(pinchZoom*e.scale,e.clientY);
+});
+document.addEventListener('gestureend',()=>{pinchZoom=null;});
+
 let pendingCodeLink;
 document.addEventListener('mousedown',e=>{
   clearTimeout(pendingCodeLink);
+  if (e.target.closest('.code-zoom')) e.preventDefault();
   // Keep the user's selection intact until the context menu has read it.
   if (e.button===2 && e.target.closest('#detail .code-row') && !e.target.closest('.ai-inline')) e.preventDefault();
 },true);
@@ -243,7 +328,7 @@ function detail(offset=0) {
   const fileTab=f.changed;
   $('#detail').innerHTML=`
     <div class="detailhead">
-      <div class="detail-title"><h2>${tr('代码详情')}</h2>
+      <div class="detail-title"><button class="square" data-act="codeFiles" aria-controls="changed-files">${icon('panel')}</button><h2>${tr('代码详情')}</h2>
        ${callers?`<button data-act="callers" class="caller-button">${icon('branch',13)}${incomingCount(n,callers)}</button>`:''}
        <span class="spacer"></span>
        ${S.demo||!f.changed?'':CodexAI.button()}
@@ -254,7 +339,7 @@ function detail(offset=0) {
       ${f.oldPath?`<div class="path">${tr('原路径')} ${h(f.oldPath)}</div>`:''}
     </div>
     ${DeskGit.controls(f)}
-    ${watchPicker(n,f)}
+    <div class="watch-tools">${watchPicker(n,f)}<span class="spacer"></span>${codeZoomControls()}</div>
     <div class="tabs">
       ${showDiff?`<button data-act="diff" title="${lang('Changes related to the selected node','只看与当前节点相关的差异块')}" class="${S.tab==='diff'?'on':''}">${tr('节点改动')}</button>`:''}
       ${fileTab?`<button data-act="fileTab" title="${lang('All changes in this file','查看这个文件的所有差异块')}" class="${all||(!showDiff&&!source)?'on':''}">${tr('文件差异')}</button>`:''}
@@ -276,6 +361,8 @@ function detail(offset=0) {
       return `<button class="row" data-act="${caller?'caller':'node'}" data-line="${e.line}" data-id="${h(id)}" title="${h(other.path)}">
         <small>${title}</small><b class="clip">${h(nodeTitle(other))}</b><span class="clip">${h(leaf(other.path))}</span><span class="spacer"></span><small>L${e.line}</small>${icon('next',13)}</button>`;
     }).join('')}</div></div>`:''}`;
+  renderCodeZoom();
+  setCodeFiles(!$('#desk').classList.contains('code-files-hidden'));
   markSource();
   linkCalls(n);
   const area=$('#detail .codearea');

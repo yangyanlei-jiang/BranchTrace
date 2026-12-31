@@ -79,7 +79,7 @@ function fileList(q) {
     S.folderFilter=filterKey;
   }
   const order=Object.keys(fileTypes);
-  const selected=S.scope?.path || S.index.get(S.selected)?.path;
+  const selected=(!S.codeFull && S.scope?.path) || S.index.get(S.selected)?.path;
   // Keep the original snapshot indices used by chooseFile after filtering and sorting.
   const rows=S.changed.map((f,i)=>({f,i,status:cardStatus(f)})).filter(({f,status})=>
     (!type||status===type) && (!scope||fileScopes(f).includes(scope)) &&

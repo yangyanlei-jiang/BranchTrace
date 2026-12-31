@@ -256,7 +256,9 @@ function layout(visible,layer) {
   scene.innerHTML = `<defs>
     ${['green','gray','amber'].map((c,i)=>`<marker id="${c}" viewBox="0 0 9 9" refX="4.5" refY="4.5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L9 4.5L0 9Z" fill="${i===2?'#be7b21':i?'#9eadb7':'#35a18a'}"/></marker>`).join('')}</defs>
     <g class="wires">${wires.join('')}</g>${cards.join('')}`;
-  fitGraphLabels('[data-limit]');
+  // A file switch can rebuild the graph while its SVG is hidden.
+  if (S.codeFull) camera.auto=true;
+  else fitGraphLabels('[data-limit]');
 }
 function move() {
   // Keep text aligned to physical pixels without rounding accumulated pan input.

@@ -29,7 +29,7 @@ Toggle **Codex sample notes** to compare the code with and without explanations.
 ## Review your own branch
 
 - **Find the affected endpoints.** Compare branches locally without switching checkouts. Browse changed files by folder or start with the endpoint that has the most changed lines. [Follow a variable or constant](#follow-a-method-variable-or-constant) across calls.
-- **[New in v0.2.8](https://github.com/yangyanlei-jiang/BranchTrace/releases/tag/v0.2.8)** · [Expand code to full screen](#jump-to-the-ide), collapse related nodes and right-click a selection to copy it, ask AI or open its location in your IDE.
+- **[New in v0.2.9](https://github.com/yangyanlei-jiang/BranchTrace/releases/tag/v0.2.9)** · [Zoom code independently](#jump-to-the-ide) and switch changed files without leaving full screen.
 - **Ask about a specific change.** Click **Codex** for the file, or **Why?** for a hunk or selection. Read notes beside the lines they explain and ask follow-up questions.
 - **Prepare the commit.** [Stage or discard individual hunks](#git-workspace), review the index, commit, push and manage a GitLab merge request.
 
@@ -146,7 +146,9 @@ The update window shows both versions, release notes and download size. Select *
 
 ## Jump to the IDE
 
-Use **Full-screen code** in the Code details header to focus on the current source or diff. Codex explanations, line notes and follow-ups remain available. Click **Related nodes** at the bottom to collapse or reopen the list. Press Escape to dismiss a menu or reply, then exit full screen.
+**Full-screen code** keeps changed files on the left. Search or switch files without leaving full screen, or use the sidebar button to hide and reopen the list. Codex explanations, line notes and follow-ups remain available. Click **Related nodes** at the bottom to collapse or reopen the list. Press Escape to dismiss a menu or reply, then exit full screen.
+
+Zoom source and diffs independently of the graph with the **− / +** buttons. Hold **⌘** on macOS or **Ctrl** on Windows and press **+** or **−**, or hold the same key and scroll over the code. Trackpad pinch also works. Click the percentage to return to the font size in Settings. BranchTrace remembers the zoom level.
 
 Double-click to select a word. Right-click the selection to **Copy** or **Ask AI**. With no selection, these actions use the clicked line. **Open in IDE** opens the current working tree file at that line. When reviewing another branch, the contents and line numbers may differ. Deleted lines point to the nearest remaining location. A deleted file or demo file cannot be opened. Choose **IDE** next to the code tabs to use the system default or select an editor. The choice is remembered. VS Code, Cursor, JetBrains IDEs and Sublime Text support line navigation, as does Xcode on macOS. If the system default cannot jump to lines, select a supported editor.
 
