@@ -19,25 +19,149 @@ function row(num,sign,content,cls='',target=num,old,block) {
     `<span class="num old-line">${old}</span><span class="num new-line">${cls==='del'?'':num}</span>`;
   return `<div data-line="${num}" data-target="${target}" data-diff-block="${block??''}" class="code-row ${cls}">${gutter}<span class="sign">${sign}</span><code>${highlight(content)}</code></div>`;
 }
+// Keep the detail DOM alive across layout changes. It owns the selection,
+// scroll position, in-flight Codex reply and the current Git layer.
+let linksCollapsed=false;
+try { linksCollapsed=localStorage.getItem('branchtrace-links-collapsed')==='1'; } catch {}
+function toggleLinks() {
+  const button=$('#detail [data-act="links"]');
+  if (!button) return;
+  linksCollapsed=!linksCollapsed;
+  button.setAttribute('aria-expanded',String(!linksCollapsed));
+  $('#related-nodes').hidden=linksCollapsed;
+  try { localStorage.setItem('branchtrace-links-collapsed',linksCollapsed?'1':'0'); } catch {}
+}
+function codeFullButton() {
+  return actionButton('codeFull',S.codeFull?'shrink':'expand',S.codeFull?
+    lang('Exit full-screen code','退出代码全屏'):lang('Full-screen code','代码全屏'));
+}
+function setCodeFull(value,notify=true) {
+  if (value===S.codeFull || (value && !$('#detail .codearea'))) return;
+  S.codeFull=value;
+  $('#desk').classList.toggle('code-full',value);
+  const button=$('#detail [data-act="codeFull"]');
+  if (button) {
+    const focused=document.activeElement===button;
+    button.outerHTML=codeFullButton();
+    if (focused) $('#detail [data-act="codeFull"]').focus({preventScroll:true});
+  }
+  // When launched from the full-screen graph drawer, return to that drawer.
+  if (notify && !S.full) send('fullscreen',{value});
+}
+
 let pendingCodeLink;
-// Give a second click on a linked method time to select the source location.
+document.addEventListener('mousedown',e=>{
+  clearTimeout(pendingCodeLink);
+  // Keep the user's selection intact until the context menu has read it.
+  if (e.button===2 && e.target.closest('#detail .code-row') && !e.target.closest('.ai-inline')) e.preventDefault();
+},true);
 document.addEventListener('click',e=>{
   const link=e.target.closest('.code-link');
-  if (!link || e.detail===0 || S.demo) return;
-  e.stopImmediatePropagation();
-  clearTimeout(pendingCodeLink);
-  if (e.detail===1) pendingCodeLink=setTimeout(()=>{if(link.isConnected) action('node',link);},320);
-},true);
-document.addEventListener('dblclick',e=>{
-  const row=e.target.closest('#detail .code-row[data-target]');
-  if (e.target.closest('.ai-inline') || !row || !row.dataset.target || S.busy) return;
-  clearTimeout(pendingCodeLink);
-  const node=S.index.get(S.selected), file=node && S.files.get(node.path);
-  if (S.demo || !file || file.status==='D') return toast(tr('当前工作区没有可定位的文件。'));
-  const count=file.content?.split(/\r?\n/).length || Number(row.dataset.target);
-  const line=Math.max(1,Math.min(Number(row.dataset.target),count));
-  if (Number.isSafeInteger(line)) send('openEditor',{path:node.path,line});
+  if (!link || !e.detail) return;
+  if (e.detail===1 && window.getSelection().isCollapsed)
+    pendingCodeLink=setTimeout(()=>{if(link.isConnected) action('node',link);},400);
 });
+document.addEventListener('dblclick',e=>{
+  const link=e.target.closest('.code-link');
+  if (link) {
+    clearTimeout(pendingCodeLink);
+    window.getSelection().selectAllChildren(link);
+  }
+});
+document.addEventListener('keydown',e=>{
+  if (e.target.matches?.('.code-link') && ['Enter',' '].includes(e.key)) {
+    e.preventDefault();
+    action('node',e.target);
+  }
+});
+
+// Share the exact same range clipping for Copy, Ask AI and Why?. A selection
+// can cross line numbers, diff headers, inline explanations and even replies.
+function codeSelection(area) {
+  const selection=window.getSelection();
+  if (!selection?.rangeCount || selection.isCollapsed) return [];
+  const range=selection.getRangeAt(0);
+  if (!range.intersectsNode(area)) return [];
+  const cells=[];
+  for (const code of area.querySelectorAll('.code-row > code')) {
+    if (!range.intersectsNode(code)) continue;
+    const part=document.createRange();
+    part.selectNodeContents(code);
+    if (range.compareBoundaryPoints(Range.START_TO_START,part)>0)
+      part.setStart(range.startContainer,range.startOffset);
+    if (range.compareBoundaryPoints(Range.END_TO_END,part)<0)
+      part.setEnd(range.endContainer,range.endOffset);
+    const text=part.toString();
+    if (text || !code.textContent) cells.push({row:code.parentElement,text});
+  }
+  return cells;
+}
+function closeCodeMenu() {
+  $('#codeMenu')?.remove();
+}
+document.addEventListener('contextmenu',e=>{
+  const row=e.target.closest('#detail .code-row');
+  if (!row || e.target.closest('.ai-inline') || S.busy) return;
+  clearTimeout(pendingCodeLink);
+  e.preventDefault();
+  closeFileMenu();
+  closeCodeMenu();
+  const node=S.index.get(S.selected),file=S.files.get(node.path);
+  const selected=codeSelection(row.closest('.codearea'));
+  const cells=selected.some(c=>c.row===row) ? selected : [{row,text:row.querySelector('code').textContent}];
+  const value=cells.map(c=>c.text).join('\n');
+  const canOpen=!S.demo && file.status!=='D' && !!row.dataset.target;
+  const menu=document.createElement('div');
+  menu.id='codeMenu';
+  menu.setAttribute('role','menu');
+  menu.setAttribute('aria-label',tr('代码详情'));
+  function item(glyph,title,enabled,run) {
+    const button=document.createElement('button');
+    button.setAttribute('role','menuitem');
+    button.disabled=!enabled;
+    button.innerHTML=icon(glyph,15)+h(title);
+    button.onclick=()=>{
+      closeCodeMenu();
+      if (row.isConnected && !S.busy) run();
+    };
+    menu.append(button);
+  }
+  item('copy',lang('Copy','复制'),!!value,async ()=>{
+    if (window.webkit?.messageHandlers?.branchtrace) return send('copy',{value,code:true});
+    try { await navigator.clipboard.writeText(value); toast(lang('Copied','复制成功')); }
+    catch { toast(tr('复制失败，请重试')); }
+  });
+  item('sparkle',lang('Ask AI','询问 AI'),!S.demo && !!value.trim() && cells.every(c=>c.row.dataset.line),
+    ()=>CodexAI.askCode(cells));
+  item('edit',lang('Open in IDE','在 IDE 中打开'),canOpen,()=>{
+    const count=file.content?.split(/\r?\n/).length || Number(row.dataset.target);
+    const line=Math.max(1,Math.min(Number(row.dataset.target),count));
+    if (Number.isSafeInteger(line)) send('openEditor',{path:node.path,line});
+  });
+  document.body.append(menu);
+  menu.style.left=Math.max(6,Math.min(innerWidth-menu.offsetWidth-6,e.clientX))+'px';
+  menu.style.top=Math.max(6,Math.min(innerHeight-menu.offsetHeight-6,e.clientY))+'px';
+  menu.querySelector('button:enabled')?.focus({preventScroll:true});
+});
+document.addEventListener('pointerdown',e=>{
+  if (!e.target.closest('#codeMenu')) closeCodeMenu();
+},true);
+document.addEventListener('keydown',e=>{
+  const menu=$('#codeMenu');
+  if (!menu) return;
+  if (e.key==='Escape' || e.key==='Tab') {
+    e.preventDefault(); e.stopImmediatePropagation(); closeCodeMenu();
+  } else if (e.key==='ArrowUp' || e.key==='ArrowDown') {
+    const buttons=[...menu.querySelectorAll('button:enabled')];
+    if (!buttons.length) return;
+    const change=e.key==='ArrowDown'?1:-1;
+    e.preventDefault();
+    buttons.at((buttons.indexOf(document.activeElement)+change)%buttons.length)?.focus();
+  }
+},true);
+window.addEventListener('resize',closeCodeMenu);
+window.addEventListener('blur',closeCodeMenu);
+$('#detail').addEventListener('scroll',closeCodeMenu,true);
 function patchRows(file,n,all,block=null) {
   const sections=file.patch.replaceAll('\r\n','\n').replace(/\n$/, '').split(/^@@ /m);
   const head=sections.shift();
@@ -87,9 +211,11 @@ function patchRows(file,n,all,block=null) {
 }
 let page=0;
 function detail(offset=0) {
+  closeCodeMenu();
   CodexAI.resetHunks();
   const n=S.index.get(S.selected);
   if (!n) {
+    setCodeFull(false);
     $('#detail').innerHTML=`<div class="nothing">${tr('选择节点查看代码')}</div>`;
     CodexAI.detail();
     return;
@@ -121,7 +247,7 @@ function detail(offset=0) {
        ${callers?`<button data-act="callers" class="caller-button">${icon('branch',13)}${incomingCount(n,callers)}</button>`:''}
        <span class="spacer"></span>
        ${S.demo||!f.changed?'':CodexAI.button()}
-       ${S.full?actionButton('drawer','close',tr('收起代码')):''}${actionButton('copy','copy',tr('复制文件路径和行号'))}${!S.demo&&f.status!=='D'?actionButton('reveal','folder',tr('在访达中显示')):''}</div>
+       ${codeFullButton()}${S.full?actionButton('drawer','close',tr('收起代码')):''}${actionButton('copy','copy',tr('复制文件路径和行号'))}${!S.demo&&f.status!=='D'?actionButton('reveal','folder',tr('在访达中显示')):''}</div>
       <div class="detail-name">${icon(all?'file':glyph(n),18)}<strong class="clip" title="${h(label)}">${h(label)}</strong>
       <span class="spacer"></span>${(all?f:n).changed ? stats(all?f:n) : `<small>${tr('未改动')}</small>`}</div>
       <div class="path" title="${h(f.path)}">${h(f.path)}${all?'':' · L'+n.line}</div>
@@ -133,19 +259,23 @@ function detail(offset=0) {
       ${showDiff?`<button data-act="diff" title="${lang('Changes related to the selected node','只看与当前节点相关的差异块')}" class="${S.tab==='diff'?'on':''}">${tr('节点改动')}</button>`:''}
       ${fileTab?`<button data-act="fileTab" title="${lang('All changes in this file','查看这个文件的所有差异块')}" class="${all||(!showDiff&&!source)?'on':''}">${tr('文件差异')}</button>`:''}
       <button data-act="source" class="${source?'on':''}">${f.status==='D'?tr('删除前源码'):tr('源码')}</button>
-      <span class="spacer"></span><button class="editor-settings" data-act="editorSettings" title="${tr('配置 IDE · 双击代码跳转至对应行')}" aria-label="${tr('配置 IDE · 双击代码跳转至对应行')}">IDE ${icon('down',12)}</button>${actionButton('wrap','wrap',tr('自动换行'),S.wrap?'on':'')}
+      <span class="spacer"></span><button class="editor-settings" data-act="editorSettings" title="${tr('配置 IDE · 右键代码可在 IDE 中打开')}" aria-label="${tr('配置 IDE · 右键代码可在 IDE 中打开')}">IDE ${icon('down',12)}</button>${actionButton('wrap','wrap',tr('自动换行'),S.wrap?'on':'')}
     </div>
     <div class="codearea ${S.wrap?'wrapped':''}">
-    ${S.data.canIncludeWorking===false && f.status!=='D' ? `<div class="notice">${tr('双击在 IDE 中打开当前工作区的文件，内容和行号可能不同。')}</div>` : ''}
+    ${S.data.canIncludeWorking===false && f.status!=='D' ? `<div class="notice">${tr('右键选择「在 IDE 中打开」会打开当前工作区的文件，内容和行号可能不同。')}</div>` : ''}
     ${f.note && f.patch && !source ? `<div class="notice">${h(diagnostic(f.note))}</div>`:''}
     ${rows.slice(page,page+500).map(render=>render()).join('')}</div>
     ${more?`<div class="pages"><button data-act="prev" ${page?'':'disabled'}>${tr('上一页')}</button>${page+1}–${Math.min(rows.length,page+500)} / ${rows.length}<button data-act="more" ${page+500>=rows.length?'disabled':''}>${tr('下一页')}</button></div>`:''}
     ${watchPanel()}
-    ${neighbors.length && !S.watchOpen?`<div class="links"><h4>${tr('相邻节点')}</h4>${neighbors.slice(0,60).map(({id,title,e,caller})=>{
+    ${neighbors.length && !S.watchOpen?`<div class="links">
+      <button data-act="links" aria-controls="related-nodes" aria-expanded="${!linksCollapsed}">
+        ${icon('branch',14)}${tr('相邻节点')}<span>${neighbors.length}</span><span class="spacer"></span>${icon('down',15)}
+      </button>
+      <div id="related-nodes" ${linksCollapsed?'hidden':''}>${neighbors.slice(0,60).map(({id,title,e,caller})=>{
       const other=S.index.get(id);
       return `<button class="row" data-act="${caller?'caller':'node'}" data-line="${e.line}" data-id="${h(id)}" title="${h(other.path)}">
         <small>${title}</small><b class="clip">${h(nodeTitle(other))}</b><span class="clip">${h(leaf(other.path))}</span><span class="spacer"></span><small>L${e.line}</small>${icon('next',13)}</button>`;
-    }).join('')}</div>`:''}`;
+    }).join('')}</div></div>`:''}`;
   markSource();
   linkCalls(n);
   const area=$('#detail .codearea');

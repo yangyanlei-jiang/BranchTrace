@@ -23,8 +23,8 @@ enum Editor {
         let alert = NSAlert(), picker = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 320, height: 28))
         alert.messageText = chinese ? "代码编辑器" : "Code editor"
         alert.informativeText = chinese
-            ? "双击代码行时使用此编辑器。系统默认会按文件类型选择应用。列表显示已安装的常用编辑器。"
-            : "Double-click a line to open it in this editor. System default follows the file type. The list shows detected editors."
+            ? "右键选择「在 IDE 中打开」时使用此编辑器。系统默认会按文件类型选择应用。列表显示已安装的常用编辑器。"
+            : "Right-click a line and choose Open in IDE to use this editor. System default follows the file type. The list shows detected editors."
         picker.addItem(withTitle: chinese ? "系统默认" : "System default")
         var apps: [URL] = []
         func append(_ app: URL) {

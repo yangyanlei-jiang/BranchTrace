@@ -475,13 +475,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
                 emit("error", text("The file is unavailable in this working tree.", "当前工作区没有可定位的文件。"))
             }
         case "copy":
-            guard let value = body["value"] as? String, !value.isEmpty, value.utf8.count < 8192 else {
-                emit("copyResult", false)
+            let isCode = body["code"] as? Bool == true
+            let result = isCode ? "copyCodeResult" : "copyResult"
+            guard let value = body["value"] as? String, !value.isEmpty,
+                  value.utf8.count <= (isCode ? 8 * 1_048_576 : 8191) else {
+                emit(result, false)
                 return
             }
             let clipboard = NSPasteboard.general
             clipboard.clearContents()
-            emit("copyResult", clipboard.setString(value, forType: .string))
+            emit(result, clipboard.setString(value, forType: .string))
         default: break
         }
     }

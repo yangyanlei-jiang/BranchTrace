@@ -3,7 +3,7 @@ const send = (action, data={}) => window.webkit?.messageHandlers?.branchtrace?.p
 const S = {
   recent: [], plugins: [], data: null, graph: null, index: new Map(), files: new Map(),
   changed: [], out: new Map(), incoming: new Map(), entries: [], mode:'files',
-  fileType:'', fileScope:'', fileBySize:false,
+  fileType:'', fileScope:'', fileBySize:false, codeFull:false,
   closedFolders:new Set(), filteredClosedFolders:new Set(), folderFilter:'',
   active: null, selected: null, tab:'diff', wrap: true, demo: false, busy: false
 };
@@ -47,7 +47,7 @@ function recentList() {
   $('#recent').innerHTML = S.recent.length ? `<div class="recent-head">${tr('最近打开')} <button data-act="clear">${tr('清空记录')}</button></div>${S.recent.map((p,i) => `<button class="recent-row" title="${h(p)}" data-act="recent" data-index="${i}">${icon('folder')}<strong class="clip">${h(leaf(p))}</strong><span class="clip">${h(dir(p))}</span>${icon('next',14)}</button>`).join('')}` : `<div class="compat">${icon('plug',15)} <span>${S.plugins.map(p=>h(p.name)).join(' · ')}</span></div>`;
 }
 function busy(message='') {
-  if (message) { closeProjects(); closeFileMenu(); }
+  if (message) { closeProjects(); closeFileMenu(); closeCodeMenu(); }
   S.busy = !!message;
   send('busy',{value:S.busy});
   $('#busy').hidden = !message;
@@ -120,6 +120,7 @@ function analyze(data, demo=false, exampleNode) {
 }
 
 function display({data,demo,exampleNode},graph) {
+  if (S.codeFull && (data.focusPath || S.data?.root!==data.root)) setCodeFull(false);
   if (S.full && data.focusPath) setFull(false);
   const preserve = !$('#desk').hidden && S.demo===demo && S.data?.root === data.root && S.data?.source===data.source;
   const prior = preserve && S.index.get(S.selected);
@@ -362,7 +363,7 @@ function action(act,el) {
   switch(act) {
     case 'settings': Settings.open(); break;
     case 'language': language=language==='en'?'zh':'en'; send('language',{value:language}); localize(); break;
-    case 'home': setFull(false); welcome(); break;
+    case 'home': setCodeFull(false); setFull(false); welcome(); break;
     case 'projects': $('#projects').hidden ? openProjects() : closeProjects(true); break;
     case 'choose': send('choose'); break;
     case 'editorSettings': send('editorSettings'); break;
@@ -385,6 +386,8 @@ function action(act,el) {
     case 'fileFilter': fileFilterDialog(); break;
     case 'fileType': case 'fileScope': case 'fileClear': case 'fileSort': updateFileList(act,id); break;
     case 'swapPanes': DeskGit.swapPanes(); break;
+    case 'links': toggleLinks(); break;
+    case 'codeFull': setCodeFull(!S.codeFull); break;
     case 'full': setFull(!S.full); break;
     case 'drawer': toggleDrawer(); break;
     case 'entry':
@@ -447,6 +450,7 @@ $('#search').oninput=sidebar;
 let transfer;
 window.hostEvent=(event,payload)=>{
   switch(event) {
+    case 'copyCodeResult': toast(payload?lang('Copied','复制成功'):tr('复制失败，请重试'));break;
     case 'copyResult': toast(tr(payload?'路径复制成功':'复制失败，请重试'));break;
     case 'codex': CodexAI.receive(payload); break;
     case 'workbench': DeskGit.receive(payload);break;
@@ -468,7 +472,7 @@ window.hostEvent=(event,payload)=>{
     case 'snapshotChunk': transfer.files.push(...payload); break;
     case 'snapshotEnd': { const batch=transfer; transfer=null; analyze(batch); break; }
     case 'snapshot': analyze(payload);break;
-    case 'fullscreenExit': setFull(false,false);break;
+    case 'fullscreenExit': setCodeFull(false,false); setFull(false,false); break;
     case 'error': transfer=null; failure(payload); break;
     default: action(event);
   }

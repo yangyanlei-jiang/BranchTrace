@@ -5,9 +5,9 @@ let language = 'en';
 let platform = 'macos';
 const shortcut = text => platform==='windows' ? text.replaceAll('⌘','Ctrl+') : text;
 const english = {
-  '配置 IDE · 双击代码跳转至对应行':'Configure IDE · Double-click code to open that line',
+  '配置 IDE · 右键代码可在 IDE 中打开':'Configure IDE · Right-click code to open a line',
   '当前工作区没有可定位的文件。':'This file is unavailable in the working tree.',
-  '双击在 IDE 中打开当前工作区的文件，内容和行号可能不同。':'Double-click opens the working tree file in your IDE. Its contents and line numbers may differ.',
+  '右键选择「在 IDE 中打开」会打开当前工作区的文件，内容和行号可能不同。':'Open in IDE uses the working tree file. Its contents and line numbers may differ.',
   '检查更新':'Check for updates','在文件资源管理器中显示':'Show in File Explorer',
   '部分常量无法解析。':'Some constants could not be resolved.',
   '关闭':'Close','使用说明':'Help','GIT 分支分析':'GIT BRANCH REVIEW',

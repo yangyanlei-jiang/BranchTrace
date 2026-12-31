@@ -145,46 +145,43 @@ const CodexAI = (() => {
     }).join('\n');
     return {excerpt,truncated:true};
   }
-  // Intersect the selection with each code cell. Copying the entire DOM range
-  // could include gutters, toolbar text, replies or unselected parts of a line.
+  function selectionPatch(cells) {
+    return {
+      text:cells.map(({row,text})=>(row.classList.contains('del')?'-':row.classList.contains('add')?'+':' ')+text).join('\n'),
+      numbers:cells.map(({row})=>Number(row.dataset.line)),
+      blocks:cells.map(({row})=>row.dataset.diffBlock)
+    };
+  }
   function selectedPatch(button) {
-    const selection=window.getSelection(), area=button.closest('.codearea');
-    if (!area || !selection?.rangeCount || selection.isCollapsed) return null;
-    const range=selection.getRangeAt(0);
-    if (!range.intersectsNode(area)) return null;
-    const lines=[],numbers=[],blocks=[];
-    let header, matches=false;
-    for (const row of area.children) {
-      if (row.matches('.hunk')) { header=row; continue; }
-      if (!row.matches('.code-row') || !range.intersectsNode(row)) continue;
-      const code=row.querySelector('code');
-      if (!code || !range.intersectsNode(code)) continue;
-      const part=document.createRange();
-      part.selectNodeContents(code);
-      if (range.compareBoundaryPoints(Range.START_TO_START,part)>0)
-        part.setStart(range.startContainer,range.startOffset);
-      if (range.compareBoundaryPoints(Range.END_TO_END,part)<0)
-        part.setEnd(range.endContainer,range.endOffset);
-      const text=part.toString();
-      if (!text) continue;
-      if (header?.contains(button)) matches=true;
-      const sign=row.classList.contains('del')?'-':row.classList.contains('add')?'+':' ';
-      lines.push(sign+text);
-      numbers.push(Number(row.dataset.line));
-      blocks.push(row.dataset.diffBlock);
-    }
+    const cells=codeSelection(button.closest('.codearea'));
+    if (!cells.length) return null;
     // Never broaden an unrelated selection to the whole clicked block.
-    if (!lines.length) return null;
-    return matches?{text:lines.join('\n'),numbers,blocks}:'';
+    return cells.some(({row})=>row.dataset.diffBlock===button.dataset.hunk)?selectionPatch(cells):'';
+  }
+  function askCode(cells) {
+    if (S.demo || !project) return;
+    if (!link.connected) return Settings.open('subscription');
+    const selection=selectionPatch(cells);
+    const block=selection.blocks[0];
+    // Source and paged diffs may have no visible Why? button to anchor to.
+    const anchor=block!=='' && $('#detail .ai-hunk[data-hunk="'+block+'"]');
+    const next=context(anchor?block:null,selection);
+    if (!next) return toast(t('No shareable code here.','当前内容无法发送。'));
+    failure='';
+    preview=next;
+    explain();
+    draw(true);
   }
   function context(index,selection) {
     const n=S.index.get(S.selected), f=n&&S.files.get(n.path);
     if (!f || blocked(f.path) || (f.oldPath && blocked(f.oldPath))) return null;
     const file=index==null;
-    const patch=file?f.patch:selection?.text??hunks.get(index);
+    const patch=selection?.text??(file?f.patch:hunks.get(index));
     if (!patch?.trim()) return null;
     if (selection) {
-      const payload={file:safe(f.path,400),view:'selection',hunk:Number(index)+1,...diffExcerpt(patch)};
+      const payload={file:safe(f.path,400),view:'selection',...diffExcerpt(patch)};
+      if (index!=null) payload.hunk=Number(index)+1;
+      else if (S.tab==='source') payload.question=t('What does this code do?','这段代码有什么作用？');
       return {location:t('Selection','选中代码'),selection:true,numbers:selection.numbers,blocks:selection.blocks,patch,path:f.path,hunk:index,
         truncated:payload.truncated,input:JSON.stringify(payload,null,2)};
     }
@@ -316,7 +313,7 @@ const CodexAI = (() => {
     if (focus!==key) {
       focus=key;
       const sameView=preview?.lines?.view===lineView();
-      const changed=preview?.showLines ? !sameView : preview?.hunk!=null;
+      const changed=preview?.showLines ? !sameView : preview?.selection || preview?.hunk!=null;
       if (changed || preview?.path!==S.index.get(S.selected)?.path) preview=null;
     }
     draw();
@@ -386,7 +383,7 @@ const CodexAI = (() => {
   function position() {
     const trigger=$('.ai-trigger');
     if (trigger) {
-      trigger.setAttribute('aria-expanded',String(!!preview && preview.hunk==null));
+      trigger.setAttribute('aria-expanded',String(!!preview && !preview.selection && preview.hunk==null));
       trigger.classList.toggle('ai-working',pending?.op==='explain' && pending.project===project);
     }
     const index=preview?.hunk;
@@ -538,7 +535,7 @@ const CodexAI = (() => {
   function nextBatch() {
     if (pending) return;
     // A file explanation includes all hunks, even when opened from a method or source view.
-    if (preview.hunk==null && (S.tab!=='file'||$('#detail .tabs')?.hidden)) DeskGit.showFileDiff();
+    if (!preview.selection && preview.hunk==null && (S.tab!=='file'||$('#detail .tabs')?.hidden)) DeskGit.showFileDiff();
     preview.showLines=true;
     const state=preview.lines??={rows:lineRows(),done:0,notes:new Map(),view:lineView(),page};
     state.error='';
@@ -659,8 +656,8 @@ const CodexAI = (() => {
       body=`<div class="ai-body"><p class="ai-error">${message(failure)}</p>
           ${btn('send',t('Retry','重试'),'primary')}</div>`;
     } else {
-      const text=preview.queued?t('Waiting for Codex…','等待 Codex 响应…'):preview.hunk==null?
-        t('Reading all changes in this file…','正在解读整个文件的改动…'):preview.selection?t('Reading selected code…','正在解读选中代码…'):t('Reading this hunk…','正在解读当前块…');
+      const text=preview.queued?t('Waiting for Codex…','等待 Codex 响应…'):preview.selection?
+        t('Reading selected code…','正在解读选中代码…'):preview.hunk==null?t('Reading all changes in this file…','正在解读整个文件的改动…'):t('Reading this hunk…','正在解读当前块…');
       body=`<div class="ai-body" aria-live="polite"><div class="ai-loading">${icon('sparkle',14)}${text}</div></div>`;
     }
     box.innerHTML=`<header><strong>${icon('sparkle',15)}${h(preview.location)}</strong>
@@ -707,7 +704,7 @@ const CodexAI = (() => {
       e.preventDefault();
       const box=$('#codex-reply');
       drag={box,preview,id:e.pointerId,rect:box.getBoundingClientRect(),x:e.clientX,y:e.clientY};
-    } else if (!preview.showLines && !preview.point && preview.hunk==null && !e.target.closest('#codex-reply,.ai-trigger,dialog,#graphhead,#split,#split2')) {
+    } else if (!preview.showLines && !preview.point && preview.hunk==null && !e.target.closest('#codex-reply,.ai-trigger,dialog,#graphhead,#split,#split2,#codeMenu,[data-act=codeFull],[data-act=links]')) {
       preview=null;
       draw();
     }
@@ -766,5 +763,5 @@ const CodexAI = (() => {
     else toast(t('No shareable diff for this file.','当前文件没有可发送的文本差异。'));
     draw(true);
   });
-  return {init,receive,visit,leave,button,hunk,settings,detail,setMovable,resetHunks:()=>hunks.clear()};
+  return {init,receive,visit,leave,button,hunk,askCode,settings,detail,setMovable,resetHunks:()=>hunks.clear()};
 })();

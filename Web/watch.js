@@ -263,8 +263,10 @@ function linkCalls(node) {
     const key=token.closest('.code-row').dataset.line+':'+token.textContent;
     const id=links.get(key);
     if (id) {
-      const button=document.createElement('button');
+      const button=document.createElement('span');
       button.className='code-link';
+      button.tabIndex=0;
+      button.setAttribute('role','link');
       button.dataset.act='node';
       button.dataset.id=id;
       button.textContent=token.textContent;

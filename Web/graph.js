@@ -136,9 +136,10 @@ function setFull(value,notify=true) {
   if (notify) send('fullscreen',{value});
 }
 document.addEventListener('keydown',e=>{
-  if (e.key==='Escape' && S.full && !document.querySelector('dialog[open]')) {
+  if (e.key==='Escape' && (S.codeFull || S.full) && !document.querySelector('dialog[open]')) {
     e.preventDefault();
-    setFull(false);
+    if (S.codeFull) setCodeFull(false);
+    else setFull(false);
   }
 });
 function zoomControls() {
@@ -267,7 +268,7 @@ function move() {
   view.style.backgroundPosition = `${x}px ${y}px`;
 }
 function fitGraph() {
-  if (!S.active) return;
+  if (!S.active || S.codeFull) return;
   const w=view.clientWidth,h=view.clientHeight-48;
   camera.k=Math.max(.55,Math.min(1,(w-44)/camera.w,(h-42)/camera.h));
   camera.x=(w-camera.w*camera.k)/2;
@@ -281,7 +282,7 @@ function focusNode() {
     card.classList.toggle('chosen',card.dataset.id===S.selected);
   }
   const p=camera.points.get(S.selected);
-  if (!p) return;
+  if (!p || S.codeFull) return;
   const x=camera.x+p.x*camera.k, y=camera.y+(p.y+nodeHeight/2)*camera.k;
   const w=view.clientWidth, ht=view.clientHeight-48;
   if (x<0 || x>w || y<0 || y>ht) {

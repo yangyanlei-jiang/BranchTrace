@@ -138,7 +138,7 @@ const Settings = (() => {
   }
   function tools() {
     return `<div class="pref-tool"><div><strong>${lang('Code editor','代码编辑器')}</strong>
-        <small>${lang('Double-click a line in the diff or source to open it in your IDE.','双击差异或源码中的一行，在 IDE 中打开对应位置。')}</small></div>
+        <small>${lang('Right-click a line in the diff or source and choose Open in IDE.','右键点击差异或源码，选择「在 IDE 中打开」定位到该行。')}</small></div>
         <button data-act="editorSettings">${lang('Choose IDE…','选择 IDE…')}</button></div>
       <div class="pref-tool"><div><strong>${tr('语言插件')}</strong>
         <small>${S.plugins.map(p=>h(p.name)).join(' · ')}</small></div>

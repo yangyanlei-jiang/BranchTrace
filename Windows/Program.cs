@@ -273,17 +273,19 @@ internal sealed partial class MainWindow : Form
                     BeginInvoke(() => OpenEditor(directory, source, line));
                     break;
                 case "copy":
-                    if (Field(message, "value") is not { Length: > 0 and < 8192 } text)
+                    bool isCode = message.TryGetProperty("code", out var flag) && flag.ValueKind == JsonValueKind.True;
+                    string copyResult = isCode ? "copyCodeResult" : "copyResult";
+                    if (Field(message, "value") is not { Length: > 0 } text || text.Length > (isCode ? 8 * 1024 * 1024 : 8191))
                     {
-                        Emit("copyResult", false);
+                        Emit(copyResult, false);
                         break;
                     }
                     try
                     {
                         Clipboard.SetText(text);
-                        Emit("copyResult", true);
+                        Emit(copyResult, true);
                     }
-                    catch (System.Runtime.InteropServices.ExternalException) { Emit("copyResult", false); }
+                    catch (System.Runtime.InteropServices.ExternalException) { Emit(copyResult, false); }
                     break;
                 case "reveal" when Field(message, "path") is string path && root != null && paths.Contains(path):
                     Reveal(root, path);
