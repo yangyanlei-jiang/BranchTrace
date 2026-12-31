@@ -1,31 +1,40 @@
 <h1 align="center">BranchTrace</h1>
 
 <p align="center">
-  <strong>从 API 出发，沿调用链审查 Git 变更。</strong><br>
-  审查同事的分支或 AI 写的代码时，点开调用图中的方法就能看到差异。<br>
-  在本机比较分支，无需切换分支。可自行选择是否向 Codex 分享项目上下文。
+  <strong>这次 Git 改动，影响了哪些接口？</strong><br>
+  从请求入口沿调用链往下看，点开任一步就能对比代码，还能问 Codex 为什么改这一行。
 </p>
 
 <p align="center">
-  <a href="https://yangyanlei-jiang.github.io/BranchTrace/?lang=zh"><strong>在线体验 →</strong></a> · 无需安装，直接查看示例仓库<br>
-  <a href="https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-Install-macOS.dmg"><strong>下载 macOS 版</strong></a> · <a href="https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-Windows-x64.zip"><strong>下载 Windows x64 版</strong></a> · <a href="#使用-homebrew-安装">Homebrew</a><br>
-  <a href="README.md">English</a> · <a href="#在-mac-上安装">Mac 安装指南</a> · <a href="#在-windows-上安装">Windows 安装指南</a> · <a href="#语言插件">支持的语言</a>
+  <a href="https://yangyanlei-jiang.github.io/BranchTrace/?lang=zh"><strong>在线体验 →</strong></a> ·
+  <a href="https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-Install-macOS.dmg">下载 macOS 版</a> ·
+  <a href="https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-Windows-x64.zip">下载 Windows x64 版</a> ·
+  <a href="#使用-homebrew-安装">Homebrew</a> ·
+  <a href="README.md">English</a>
 </p>
 
-[![从 POST /api/orders 沿调用链进入 create()，依次点开 discount() 和 reserve()，查看优惠上限与库存锁的改动。](docs/demo.gif)](https://yangyanlei-jiang.github.io/BranchTrace/?lang=zh)
+[![左侧按目录查看变更文件，中间从 POST /api/orders 追到优惠和库存服务，右侧对照代码阅读 Codex 示例解读。](docs/preview-zh.png)](https://yangyanlei-jiang.github.io/BranchTrace/?lang=zh)
 
-**一个叫 `feat/order-discount` 的分支，为什么还改了库存锁？**
+## 加优惠券，为什么还改了库存？
 
-在内置示例里，下单接口 `POST /api/orders` 和入口方法 `OrderController.store()` 都没改。顺着调用链点开 `OrderService.create()`，可以看到两处新调用，分别负责计算优惠和预留库存。
+路由和控制器都没变。顺着调用链点开 [`OrderService.create()`](https://yangyanlei-jiang.github.io/BranchTrace/?lang=zh&step=order)，能看到结算前多了两次调用。点开下面的方法，看看这次要测哪些边界情况。
 
-在线体验时，点击「计算优惠」和「预留库存」就能对照两处改动。使用桌面版时，点 **Try example（体验示例）**，在左侧「入口」选中 `POST /api/orders`，再点开 `create()` 下方的两个方法。
+| 打开对应改动 | 审查时可以问 |
+| --- | --- |
+| [`discount()` 计算优惠](https://yangyanlei-jiang.github.io/BranchTrace/?lang=zh&step=discount) | 订单只有 12 元，用一张 20 元的券，应付金额会变成负数吗？ |
+| [`reserve()` 预留库存](https://yangyanlei-jiang.github.io/BranchTrace/?lang=zh&step=stock) | 两个人同时买最后一件商品，第二笔订单会在哪一步等待？ |
 
-| 方法 | 这次改了什么 | 值得回归的场景 |
-| --- | --- | --- |
-| `CouponService.discount()` | 优惠金额最多抵扣订单小计。 | 优惠券面额超过订单金额时，实际扣款是多少？ |
-| `StockService.reserve()` | 查询库存时新增了 `lockForUpdate()`。 | 只剩最后一件商品，两个人同时下单会怎样？ |
+点击「Codex 示例解读」可显示或隐藏代码右侧的说明。在线演示使用内置示例仓库和预写文案，只读、免登录，不会调用 AI。
 
-图中保留了沿途未修改的方法，方便从接口一路追到这两处差异。调用关系由静态分析推断，遇到链路不完整时可查看[分析边界](#隐私与分析边界)。
+## 用自己的分支试试
+
+- **找出受影响的接口。** 在本机比较分支，无需切换分支。按目录查看改动文件，或从改动行数最多的接口开始，沿调用链[追踪变量和常量](#追踪方法变量和常量)。
+- **弄清楚为什么改。** [v0.2.7 新增](https://github.com/yangyanlei-jiang/BranchTrace/releases/tag/v0.2.7) · 点 **Codex** 解读整个文件的变更，点 **Why?** 解读当前改动块或选中的代码。逐行说明直接显示在代码右侧，还可以继续追问。
+- **整理并提交改动。** 在 [Git 工作台](#git-工作台)按块暂存或丢弃改动，核对暂存区后提交、推送，管理 GitLab 合并请求。
+
+调用图和差异分析在本机完成。按需[启用 Codex](#用-codex-解读改动) 后，相关上下文会发送给 OpenAI。可使用 ChatGPT 订阅，也可绑定单独计费的 API Key。
+
+[Mac 安装指南](#在-mac-上安装) · [Windows 安装指南](#在-windows-上安装) · [七种语言插件](#语言插件)覆盖 PHP/Laravel、JavaScript、TypeScript、Vue、Java、Go 和 Python · [分析边界](#隐私与分析边界)
 
 ## 查看一条链路
 

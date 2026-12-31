@@ -1,31 +1,40 @@
 <h1 align="center">BranchTrace</h1>
 
 <p align="center">
-  <strong>Review a Git diff one API endpoint at a time.</strong><br>
-  Follow calls to see which methods a teammate or an AI coding assistant changed.<br>
-  BranchTrace compares branches locally. Sharing project context with Codex is optional.
+  <strong>See which API calls a Git diff affects.</strong><br>
+  Follow a request through the call graph, open the diff at any step, and ask Codex why a line changed.
 </p>
 
 <p align="center">
-  <a href="https://yangyanlei-jiang.github.io/BranchTrace/?lang=en"><strong>Try the live demo →</strong></a> · Explore the sample repository without installing anything.<br>
-  <a href="https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-Install-macOS.dmg"><strong>Download for macOS</strong></a> · <a href="https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-Windows-x64.zip"><strong>Download for Windows x64</strong></a> · <a href="#install-with-homebrew">Homebrew</a><br>
-  <a href="README.zh-CN.md">简体中文</a> · <a href="#install-on-macos">macOS setup</a> · <a href="#install-on-windows">Windows setup</a> · <a href="#language-plugins">Languages</a>
+  <a href="https://yangyanlei-jiang.github.io/BranchTrace/?lang=en"><strong>Try the interactive demo →</strong></a> ·
+  <a href="https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-Install-macOS.dmg">Download for macOS</a> ·
+  <a href="https://github.com/yangyanlei-jiang/BranchTrace/releases/latest/download/BranchTrace-Windows-x64.zip">Windows x64</a> ·
+  <a href="#install-with-homebrew">Homebrew</a> ·
+  <a href="README.zh-CN.md">简体中文</a>
 </p>
 
-[![BranchTrace demo following POST /api/orders through create() to the coupon limit in discount() and the inventory lock in reserve().](docs/demo.gif)](https://yangyanlei-jiang.github.io/BranchTrace/?lang=en)
+[![BranchTrace showing changed files by folder, a call graph from POST /api/orders to two services, and sample Codex notes beside the diff.](docs/preview.png)](https://yangyanlei-jiang.github.io/BranchTrace/?lang=en)
 
-**Why did a branch called `feat/order-discount` change inventory locking?**
+## Why does a coupon change affect stock?
 
-In the built-in example, `POST /api/orders` and `OrderController.store()` are unchanged. Follow the next call to `OrderService.create()` and you’ll see two new steps. It now applies a coupon and reserves stock.
+The route and controller stayed the same. In [`OrderService.create()`](https://yangyanlei-jiang.github.io/BranchTrace/?lang=en&step=order), checkout now calls two services. Open either change to see what you’d want to test.
 
-In the browser, select **Discount** and **Stock** to compare the two changes. In the desktop app, choose **Try example**, select `POST /api/orders` under **Traces**, then click the two methods below `create()`.
+| Open the diff | What to check |
+| --- | --- |
+| [`discount()`](https://yangyanlei-jiang.github.io/BranchTrace/?lang=en&step=discount) | If the coupon is worth more than the cart, does the total stop at zero? |
+| [`reserve()`](https://yangyanlei-jiang.github.io/BranchTrace/?lang=en&step=stock) | When two customers order the last item, where does the second transaction wait? |
 
-| Method | What changed | What would you test? |
-| --- | --- | --- |
-| `CouponService.discount()` | The discount is capped at the order subtotal. | What if a coupon is worth more than the cart? |
-| `StockService.reserve()` | The stock query now uses `lockForUpdate()`. | What if two customers order the last item at once? |
+Toggle **Codex sample notes** to compare the code with and without explanations. The read-only demo uses a bundled repository and prewritten notes. It needs no login and makes no AI requests.
 
-BranchTrace keeps unchanged calls in the graph so you can follow the path from the endpoint to both diffs. It infers calls from source code. Check [analysis limits](#privacy-and-analysis-limits) when a path looks incomplete.
+## Review your own branch
+
+- **Find the affected endpoints.** Compare branches locally without switching checkouts. Browse changed files by folder or start with the endpoint that has the most changed lines. [Follow a variable or constant](#follow-a-method-variable-or-constant) across calls.
+- **Ask about a specific change.** [New in v0.2.7](https://github.com/yangyanlei-jiang/BranchTrace/releases/tag/v0.2.7) · Click **Codex** for the file, or **Why?** for a hunk or selection. Read notes beside the lines they explain and ask follow-up questions.
+- **Prepare the commit.** [Stage or discard individual hunks](#git-workspace), review the index, commit, push and manage a GitLab merge request.
+
+The graph and diff work locally. [Optional Codex features](#ask-codex-about-a-change) share context with OpenAI through a ChatGPT subscription or a separately billed API key.
+
+[macOS setup](#install-on-macos) · [Windows setup](#install-on-windows) · [Seven language plugins](#language-plugins) for PHP/Laravel, JavaScript, TypeScript, Vue, Java, Go and Python · [Analysis limits](#privacy-and-analysis-limits)
 
 ## Explore a change
 

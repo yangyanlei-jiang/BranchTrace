@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'Demo/**'
+      - 'docs/preview.png'
+      - 'Resources/Info.plist'
       - 'Web/**'
       - 'LICENSE'
       - '.github/workflows/pages.yml'

@@ -113,15 +113,12 @@
   #demo-bar .github { display:none; }
 }
 @media (max-width:520px) {
-  .demo-tag { font-size:10px; padding:4px; margin-left:3px; }
+  .demo-tag { display:none; }
   #demo-bar { gap:3px; }
   #demo-bar .brand { font-size:16px; gap:6px; }
   #demo-bar .primary { padding:8px 9px; font-size:12px; }
   #demo-bar .locale { padding:6px; }
   .tabs:has(.editor-settings) { gap:12px; }
-}
-@media (max-width:389px) {
-  .demo-tag { display:none; }
 }
 @media (max-width:365px) {
   #demo-bar .primary svg, #demo-bar .locale svg, #panels svg { display:none; }
@@ -133,4 +130,22 @@
   #graphhead,.detail-title { height:35px; }
   .detail-name { margin:0; }
   .tabs { height:34px; }
+}
+
+#demo-bar .platforms { font-weight:400; opacity:.92; }
+#detail [data-notes] { white-space:nowrap; }
+#detail [data-notes][aria-pressed=true] { background:var(--accent); color:white; }
+@media (max-width:1090px) {
+  #demo-bar .platforms { display:none; }
+}
+@media (max-width:520px) {
+  #detail .detail-title { gap:4px; padding-inline:8px; }
+  #detail [data-notes] { font-size:10px; padding-inline:5px; }
+  .with-notes .ai-inline { font-size:11px; padding-inline:5px; }
+  .codearea.with-notes { font-size:11px; line-height:17px; }
+  .with-notes .num:is(.old-line,.new-line) { width:3.25ch; }
+  .with-notes .sign { width:13px; }
+}
+@media (max-width:380px) {
+  #detail .detail-title:has([data-notes]) h2 { display:none; }
 }
